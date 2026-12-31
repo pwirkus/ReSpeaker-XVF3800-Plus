@@ -1,0 +1,98 @@
+# Experimental opt-in LD2450 extension for the original circular XVF3800
+# with XIAO ESP32-S3. This file is NOT part of the default audio package.
+# Before use, verify that both GPIOs and a hardware UART are free in the
+# merged firmware configuration. Verify radar supply and electrical levels.
+# Compatibility target: ESPHome 2026.12.3. Not hardware-tested.
+substitutions:
+  xvf_ld2450_tx_pin: GPIO4
+  xvf_ld2450_rx_pin: GPIO1
+  xvf_ld2450_baud_rate: "256000"
+
+uart:
+  - id: xvf_ld2450_uart
+    tx_pin: ${xvf_ld2450_tx_pin}
+    rx_pin: ${xvf_ld2450_rx_pin}
+    baud_rate: ${xvf_ld2450_baud_rate}
+    parity: NONE
+    stop_bits: 1
+
+ld2450:
+  id: xvf_ld2450_radar
+  uart_id: xvf_ld2450_uart
+  link_timeout: 5s
+
+binary_sensor:
+  - platform: ld2450
+    ld2450_id: xvf_ld2450_radar
+    has_target:
+      name: "Radar Presence"
+    has_moving_target:
+      name: "Radar Moving Target"
+    has_still_target:
+      name: "Radar Still Target"
+    connected:
+      name: "Radar Link"
+
+sensor:
+  - platform: ld2450
+    ld2450_id: xvf_ld2450_radar
+    target_count:
+      name: "Radar Target Count"
+    still_target_count:
+      name: "Radar Still Target Count"
+    moving_target_count:
+      name: "Radar Moving Target Count"
+    target_1:
+      x:
+        name: "Radar Target 1 X"
+        disabled_by_default: true
+      y:
+        name: "Radar Target 1 Y"
+        disabled_by_default: true
+      speed:
+        name: "Radar Target 1 Speed"
+        disabled_by_default: true
+      angle:
+        name: "Radar Target 1 Angle"
+        disabled_by_default: true
+      distance:
+        name: "Radar Target 1 Distance"
+        disabled_by_default: true
+    target_2:
+      x:
+        name: "Radar Target 2 X"
+        disabled_by_default: true
+      y:
+        name: "Radar Target 2 Y"
+        disabled_by_default: true
+      speed:
+        name: "Radar Target 2 Speed"
+        disabled_by_default: true
+      angle:
+        name: "Radar Target 2 Angle"
+        disabled_by_default: true
+      distance:
+        name: "Radar Target 2 Distance"
+        disabled_by_default: true
+    target_3:
+      x:
+        name: "Radar Target 3 X"
+        disabled_by_default: true
+      y:
+        name: "Radar Target 3 Y"
+        disabled_by_default: true
+      speed:
+        name: "Radar Target 3 Speed"
+        disabled_by_default: true
+      angle:
+        name: "Radar Target 3 Angle"
+        disabled_by_default: true
+      distance:
+        name: "Radar Target 3 Distance"
+        disabled_by_default: true
+
+text_sensor:
+  - platform: ld2450
+    ld2450_id: xvf_ld2450_radar
+    version:
+      name: "Radar Firmware"
