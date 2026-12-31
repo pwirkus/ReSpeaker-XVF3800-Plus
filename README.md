@@ -12,7 +12,7 @@ An independent ESPHome extension for the Seeed Studio reSpeaker XVF3800 USB 4-Mi
 ![ESPHome](https://img.shields.io/badge/ESPHome-2026.12.3-00A2ED)
 ![Radar](https://img.shields.io/badge/LD2450-experimental-yellow)
 
-[Features](#features) · [Installation](#installation) · [Configuration](#configuration) · [Optional radar](#optional-ld2450-presence-radar) · [Troubleshooting](#troubleshooting)
+[Features](#features) · [Power supply warning](#️-important-power-supply-connection) · [Installation](#installation) · [Configuration](#configuration) · [Optional radar](#optional-ld2450-presence-radar) · [Troubleshooting](#troubleshooting)
 
 ![Seeed Studio reSpeaker XVF3800 and XIAO ESP32-S3](https://files.seeedstudio.com/wiki/respeaker_xvf3800_usb/respeaker-banner.jpg)
 
@@ -76,6 +76,28 @@ flowchart TD
 - A regulated 5 V supply with adequate capacity for all connected hardware.
 - Home Assistant with ESPHome Device Builder.
 - Optional: Hi-Link HLK-LD2450 mmWave radar.
+
+### ⚠️ Important: power supply connection
+
+> [!CAUTION]
+> **Do not use the red-marked XMOS expansion-header pins to supply power to the entire board.** Use the dedicated power connection instead. This precaution applies to the original circular XVF3800 4-Mic Array shown below.
+
+<p align="center">
+  <img src="https://github.com/user-attachments/assets/487de4f5-78b9-48c0-9b0f-06be8c417755" alt="Maintainer's reSpeaker XVF3800 photograph: red marks the expansion header to avoid as a power input; green marks the dedicated 5 V and GND pads near the USB-C connector" width="520">
+</p>
+
+*Original annotated photograph by [pwirkus](https://github.com/pwirkus), also posted in the [formatBCE hardware troubleshooting discussion](https://github.com/formatBCE/Respeaker-ESPHome-integration/issues/153#issuecomment-8213583806).*
+
+| Marking | Recommendation |
+| --- | --- |
+| 🔴 **Red** | Do not connect your external power supply to the expansion header to power the whole board, even though it has 5 V and GND pins. |
+| 🟢 **Green** | Use the designated 5 V (+) and GND (−) power pads near the board's USB-C connector for a wired external supply. Verify polarity and the correct pads for your board revision. |
+
+- Use one properly regulated **5 V** power source with adequate current capacity.
+- Do not connect an independent USB power source (including the XIAO or XMOS USB port) while external power is applied.
+- Disconnect all power before soldering or changing connections. Never apply 5 V to VDDIO or signal pins.
+
+The maintainer experienced earlier board failures involving I²C (SCL held LOW), DSP “No response”, loss of audio and LED problems while using the red-marked connection, despite correct supply polarity. The replacement board uses the green-marked connection and has operated correctly in subsequent tests. The exact cause of the earlier failures remains unconfirmed. The electrical equivalence and protection paths of the two connections have not been established; the expansion header could bypass protection circuitry. This is a precaution based on the observed failures and the [upstream maintainer's hardware assessment](https://github.com/formatBCE/Respeaker-ESPHome-integration/issues/153#issuecomment-8215111647), not proof that the header or PLUM caused damage.
 
 ### Compatibility target
 
