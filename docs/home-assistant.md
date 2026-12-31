@@ -1,14 +1,16 @@
 # Home Assistant integration
 
-The ESPHome package is an extension of formatBCE and PLUM, not a complete alarm manager. It reads a shared priority record and protects its own automatic volume changes. Home Assistant remains responsible for coordinating announcements. The existing installation that inspired this project has its own manager; do **not** replace it with the example below or reset its helper.
+I use the ReSpeaker for everyday announcements, Assist and priority audio (such as my alarm and doorbell). Plus handles volume on the device; Home Assistant still decides when and what to play.
 
-## Contract
+If you already have your own priority manager, keep it and its helper. The examples below are for a separate test setup.
+
+## Priority helper
 
 The HA Text helper `input_text.audio_plum_priorytet` stores a JSON object with up to 255 characters:
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `v` | integer (exactly 1) | Contract version |
+| `v` | integer (exactly 1) | Record version |
 | `h` | boolean | Priority audio is holding volume |
 | `o` | string (optional) | Run identifier used by the example, not an authorization token |
 | `p` | number (optional) | Prior player volume (0–1) |
@@ -16,11 +18,11 @@ The HA Text helper `input_text.audio_plum_priorytet` stores a JSON object with u
 | `b` | boolean (optional) | Prior mute state |
 | `l` | number (optional) | Requested notification level (0–1) |
 
-ESP reads only `v` and `h`. Additional fields are the responsibility of the HA coordinator. Missing data, malformed JSON, wrong version and loss of the Assist client connection fail closed; they are not equivalent to an inactive hold. A valid inactive record allows PLUM to resume after the protective delay and a new filtered RMS report. The Assist client state is the connection signal used here; it does not independently monitor every possible external HA client.
+ESPHome only reads `v` and `h`; the HA script handles the other fields. If the record is missing, invalid, has the wrong version or the Assist client disconnects, Plus stops automatic volume adjustments rather than assuming priority is inactive. Once the helper reports a valid inactive state, PLUM can resume after the recovery delay and a new filtered RMS reading. Connection checking here uses the Assist client, not every possible HA client.
 
 ### New installation only
 
-Create the helper once (either in HA's Helpers UI, with max length 255, or using the example package). Do not set an initial value that resets on every HA restart. Only after verifying no owner, pending notification, Assist session, timer or playback, initialize it manually via Developer Tools → Actions:
+Create a Text helper in HA (maximum length 255), or use the example package. Don't set an initial value that resets it on every HA restart. Make sure no priority owner, queued notification, Assist session, timer or playback is active, then initialize the helper once in Developer Tools → Actions:
 
 ```yaml
 action: input_text.set_value
@@ -31,7 +33,7 @@ data:
     {"v":1,"h":false}
 ```
 
-**Do not run this initialization on an existing installation with a functioning priority manager.**
+**Skip this step if your existing priority manager is working.**
 
 ## Entities
 
@@ -45,7 +47,9 @@ There is no need to duplicate the ESPHome volume sliders or calibration controls
 
 ## Optional queued notification example
 
-The [reference HA package](../examples/homeassistant/plum-notifications.yaml) is a new documentation example, **not** the project author's private manager or a tested production automation. Use on a separate test installation with an otherwise idle speaker. It defines only the helper and script. The package must be the sole coordinator writing that helper. Do not combine with an existing priority manager. If using HA YAML packages, enable packages under the existing `homeassistant:` section and include this file in your chosen packages directory; see [Home Assistant packages](https://www.home-assistant.io/docs/configuration/packages/). Check configuration before reloading/restarting HA.
+I've included a [small example HA package](../examples/homeassistant/plum-notifications.yaml) with a helper and a queued TTS script. It's not the manager I use at home and still needs testing on a running HA system. Try it on a separate test installation with an idle speaker; it must be the only script managing that helper.
+
+If you use HA YAML packages, enable them under your existing `homeassistant:` section and save the file in your packages directory. See [Home Assistant packages](https://www.home-assistant.io/docs/configuration/packages/). Check your configuration before restarting or reloading HA.
 
 Replace the following IDs in the example with the actual entities in your installation:
 
@@ -58,9 +62,11 @@ Replace the following IDs in the example with the actual entities in your instal
 | `sensor.respeaker_example_audio_priorytet_ha` | Diagnostic text sensor “Audio - priorytet HA”, whose HA domain is sensor; check actual entity ID |
 | `tts.example_engine` | Your TTS provider |
 
-The example expects the Polish state labels `Aktywny` and `Nieaktywny` from this revision's diagnostic. The acknowledgment indicates the hold state, not the run token; this is why only one coordinator is supported. Assign the helper and script an Audio label/category if useful.
+The script expects the Polish diagnostic states `Aktywny` and `Nieaktywny`. That diagnostic confirms whether priority is active, not which run owns it, so only one coordinator should write to the helper.
 
-The script serializes up to five runs. It checks idle/valid state, stores prior volume, switch and mute, acquires an owner-tagged hold and waits for ESP acknowledgment, then disables PLUM, unmutes, sets the requested volume and plays TTS. After observing playback start and finish it rechecks the owner. It restores volume only if the current value still matches its requested level and reenables PLUM only if it was previously enabled and the level still matches. It preserves any new manual mute (and restores prior mute), and clears only its own hold after rechecking ownership. The level comparison is a heuristic, not proof of ownership across external audio commands.
+The script queues up to five runs and checks that the speaker is idle and the helper is valid. It saves the previous volume, PLUM and mute states, sets a priority hold with a run ID and waits for ESPHome to acknowledge it. Then it turns off PLUM, unmutes, sets the requested volume and plays the message.
+
+After playback starts and finishes, it checks that the same run still owns the hold. It restores volume only if the current level still matches the requested value, and turns PLUM back on only if it was on before and the level still matches. It respects a new manual mute, restores the previous mute state when appropriate and releases only its own hold. Comparing volume levels can't detect every external volume change.
 
 ```yaml
 action: script.plum_priority_notification_example
@@ -80,20 +86,22 @@ data:
   message: "This is a routine notification."
 ```
 
-This second snippet is a TTS call only, not a queue or priority guard.
+This simply plays TTS; add your own queue and priority checks if needed.
 
 ### Failure and recovery
 
-- The queue is FIFO, not preemptive. It cannot interrupt normal audio for alarms; **do not use it as an alarm/safety gate**.
-- A timeout, stopped script, TTS failure or HA restart may leave `h: true`, PLUM disabled or mute/volume modified. That deliberately prevents blind release. A new run refuses unknown memory.
+- Messages play in queue order. The example can't interrupt normal audio for alarms, so **don't use it to control safety or emergency alarms**.
+- After a timeout, stopped script, TTS error or HA restart, the helper may still hold `h: true` and PLUM, mute or volume may need manual recovery. A new run won't proceed with unknown priority state.
 - Very short TTS may skip the observable playing/buffering state. Test with your selected TTS provider and real entity states. Other sources can change playback states; idle alone is not proof of completion.
 - For manual recovery first stop new submissions and inspect pending/running scripts, priority owner and saved record, player and Assist activity, timer and mute. Confirm there is no delayed or queued audio. Recover the desired volume/mute/PLUM settings intentionally, then release the correct owner only if safe. Do not schedule any automatic reset of the helper.
-- There is no atomic arbitration with arbitrary external integrations. Concurrent writers, same-level external changes and other asynchronous audio sources can defeat the heuristic.
+- Other integrations can still interfere. In particular, simultaneous writes, external changes back to the same volume and unrelated playback are not fully tracked.
 - Validate YAML in HA and exercise the scenarios in [testing.md](testing.md) before considering the example ready.
 
 ## Existing advanced HA manager: validation fragment
 
-A more complete manager needs explicit multiple-owner coordination, priority ranking, interruption and restart recovery, owner-specific release and a path to establish new critical priority despite corrupted earlier memory. The following is **only the opening sequence fragment** of such an existing manager. It validates memory and rejects routine/maintenance changes on invalid data while allowing designated explicit prepare operations to continue into the existing advanced logic. It neither plays audio nor acquires a lock itself. The existing manager must still preserve its ordering, ownership, queue, mute and restoration logic. Replace illustrative entity IDs and policy names to match your own manager; do not install this fragment as a standalone script.
+My own setup uses a more advanced priority manager. It handles multiple owners, priority levels, interruptions, restart recovery and ownership checks. It also has a separate path for preparing critical audio when an earlier priority record is invalid.
+
+Below is **just the first part of the validation sequence**, not the complete manager. It rejects routine and maintenance changes when the memory is invalid, but allows designated `prepare` operations to continue through the existing logic. It doesn't play audio or take ownership on its own. Adapt the entity IDs and policy names to your existing manager and keep its queue, priority, mute and restoration logic. Don't install this fragment as a standalone script.
 
 ```yaml
 sequence:

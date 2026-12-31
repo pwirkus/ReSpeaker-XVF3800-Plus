@@ -1,20 +1,28 @@
-# Testing and release criteria
+# Test notes
 
-Audio milestone: `v1.0.0` (internal revision `priority-hardening-20261231-r1`). The release status applies to the audio package only; see [Releases](https://github.com/pwirkus/ReSpeaker-XVF3800-Plus/releases) for tag availability.
+The first stable audio release is [v1.0.0](https://github.com/pwirkus/ReSpeaker-XVF3800-Plus/releases/tag/v1.0.0) (internal revision `priority-hardening-20261231-r1`).
 
-Target: formatBCE 2026.12.6, PLUM v1.1.0, ESPHome 2026.12.3, the original circular XVF3800 plus XIAO ESP32-S3 (I²S Master 48 kHz, XMOS 1.1.0 in the author's setup). No new XMOS firmware, GPIO, wiring or radar changes in this revision.
+## My setup
 
-## Evidence and outstanding work
+- Original circular ReSpeaker XVF3800 with XIAO ESP32-S3
+- formatBCE 2026.12.6, PLUM v1.1.0 and ESPHome 2026.12.3
+- XMOS 1.1.0, I²S Master 48 kHz
 
-The project author reports that the **combined local device configuration** passed validation and compilation on ESPHome 2026.12.3, was flashed, exposed all seven diagnostics, transitioned from HA/RMS waiting to PLUM after a restart, and retained saved volume levels, PLUM calibration and the LED option. The author also reports 68 HA template tests for their existing manager's memory-validation patch. These are reports about the author's local configuration, not independent test results for this extracted package or the new HA example.
+## What works so far
 
-The extracted GitHub audio package passed both ESPHome validation and compilation on [main, run 52942745841](https://github.com/pwirkus/ReSpeaker-XVF3800-Plus/actions/runs/52942745841), commit [`30232f0147200aa4e76f20275e748ced36daa46e`](https://github.com/pwirkus/ReSpeaker-XVF3800-Plus/commit/30232f0147200aa4e76f20275e748ced36daa46e). The project author subsequently confirmed the audio configuration works on their speaker and requested a stable audio release. This confirms working audio in the author's setup, not every scenario in the matrix or safety certification. The release documentation changes do not modify firmware code. Local structural checks during extraction passed: four YAML files parsed with custom tags and duplicate-key checking; 45 Jinja templates parsed; 12 Jinja smoke tests of the supplied manager fragment’s version/type contract passed. The seven diagnostic entities, pinned PLUM version, gain and saved volume defaults were checked. These checks are not equivalent to ESPHome validation or running on HA. In particular, the new queued HA example has not been validated on a running HA installation or on the author's hardware.
+I validated, compiled and installed the combined local configuration on my speaker. All seven diagnostic entities appeared, PLUM resumed after HA and RMS became available following a restart, and my saved volume settings, calibration and LED option were retained. Audio is working in my installation. I also ran 68 HA template tests for the memory-validation change in my existing priority manager.
 
-Not yet performed on the hardware: alarm interruption during an Assist session, intentional HA disconnect, or malformed JSON injection into the live helper. The optional LD2450 is out of scope.
+For the extracted GitHub package, the [ESPHome validation and compilation run](https://github.com/pwirkus/ReSpeaker-XVF3800-Plus/actions/runs/52942745841) passed on main at [commit `30232f0`](https://github.com/pwirkus/ReSpeaker-XVF3800-Plus/commit/30232f0147200aa4e76f20275e748ced36daa46e). During extraction, four YAML files passed parsing and duplicate-key checks, 45 Jinja templates parsed, and 12 Jinja smoke tests of the supplied manager fragment passed. The seven diagnostic entities, pinned PLUM version, gain and saved volume defaults were also checked.
+
+## What still needs testing
+
+There are a few scenarios I haven't tested on the hardware yet: alarms interrupting Assist, deliberately disconnecting HA and injecting malformed data into the live priority helper. The queued HA notification example hasn't been tested on a running HA installation. The existing manager tests above do not cover that example.
+
+The stable release is for audio. No new XMOS firmware, GPIO assignments or wiring changes are introduced by Plus in this revision. LD2450 is an optional experiment and hasn't been tested on the device. CI and template checks aren't a substitute for testing hardware and real automations.
 
 ## Build-only checks
 
-Use a checkout of the exact candidate commit. The [example device](../examples/respeaker.yaml) includes the package directly from that checkout and pins BCE. The Plus package pins PLUM itself. Copy the following fictitious values into `examples/secrets.yaml` for local checks (never commit that file):
+Check out the version you want to test. The [example device](../examples/respeaker.yaml) includes the package directly from that checkout and pins BCE. The Plus package pins PLUM itself. Copy the following fictitious values into `examples/secrets.yaml` for local checks (never commit that file):
 
 ```yaml
 respeaker_api_key: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
@@ -48,4 +56,4 @@ Back up existing YAML and settings first. Perform non-critical tests on a test d
 | New HA example: normal TTS, short TTS, queue, timeout, interruption, owner changed, manual mute, restart | Correct owner/restore checks; failures may retain hold; no automatic reset or preemption |
 | Build after removing local duplicate extensions | No duplicate PLUM, IDs or scripts; seven diagnostics appear |
 
-Separately validate and test the HA sample (configuration check and script traces, real TTS and entity states). For malformed-memory and disconnect cases use a controlled test system, not the current production helper. The stable audio milestone is scoped to the CI-verified audio configuration and the author's reported device operation. Continue controlled HA and hardware scenario tests, and keep the sample notification manager and LD2450 explicitly experimental or unverified until separately validated.
+Separately validate and test the HA sample (configuration check and script traces, real TTS and entity states). For malformed-memory and disconnect cases use a controlled test system, not the current production helper. I'll keep updating these notes as more scenarios are tested. The sample notification manager and LD2450 need their own tests before they can be considered ready.
