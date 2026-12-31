@@ -57,3 +57,38 @@ Back up existing YAML and settings first. Perform non-critical tests on a test d
 | Build after removing local duplicate extensions | No duplicate PLUM, IDs or scripts; seven diagnostics appear |
 
 Separately validate and test the HA sample (configuration check and script traces, real TTS and entity states). For malformed-memory and disconnect cases use a controlled test system, not the current production helper. I'll keep updating these notes as more scenarios are tested. The sample notification manager and LD2450 need their own tests before they can be considered ready.
+
+## Voice stop — v1.1
+
+### First live queue test (31 December 2026)
+
+I installed the voice-stop firmware on my XVF3800 and integrated it into my existing Home Assistant TTS queue and priority manager. HA configuration validation and editor diagnostics passed. Invalid test events were rejected; I also checked that the saved JSON record and string identifiers survived template rendering.
+
+1. I sent two ordinary TTS messages. The first was playing and the second was waiting (`current: 2`).
+2. I said “Stop”. The first message was interrupted.
+3. The second started automatically and finished normally.
+4. I confirmed the result by listening and checked the HA history.
+
+The routine Stop switch remains enabled in my installation. The tested firmware was [`c7cd581`](https://github.com/pwirkus/ReSpeaker-XVF3800-Plus/commit/c7cd581e54e78e127b6250b05ccfd97acc828e5e); the subsequent icon-only firmware change [`6e49954`](https://github.com/pwirkus/ReSpeaker-XVF3800-Plus/commit/6e4995412a33672b3e0cd5c196526a91734ed11e) passed [validation and compilation](https://github.com/pwirkus/ReSpeaker-XVF3800-Plus/actions/runs/53018317826). I have not repeated the physical test on the icon-only build.
+
+My manager records an accepted Stop as `voice_stop_unknown` rather than claiming the message was fully heard, and does not retry it. An issued event only confirms that the ESPHome stop command was sent. The waiting messages stay in HA's FIFO, which does not survive a HA restart.
+
+### Additional scenarios
+
+The following table is a checklist, not a list of completed hardware tests. I haven't run controlled alarm, HA-disconnect or restart tests for this update. Assist, timer and protected priority behavior also need separate regression checks. Use a separate, non-critical test setup with a routine-only coordinator; do not exercise real safety alarms for this feature.
+
+| Scenario | Expected result |
+| --- | --- |
+| Switch off, Assist reply >1 s, short reply, cancel/follow-up | Existing Assist Stop path; no routine grant needed; no stale model after reply |
+| Timer and Snooze, with switch off/on | Original timer handling, no external stop request |
+| Switch on, no HA grant or invalid/held priority | No added Stop listener; no external stop action |
+| Valid grant, routine announcement >1 s | Local Stop sends one request with matching token and request ID; no playback stop until HA confirms |
+| Valid matching confirmation within 5 s | Stop command issued for announcement pipeline only; request is consumed; HA verifies actual playback outcome |
+| Wrong/stale token, wrong request ID, expired request or denied event | No stop command; a later eligible detection may request again after timeout |
+| Short TTS, normal end, next routine message | Grant revoked at end; next message needs a new token |
+| Music only / concurrent music | Music alone cannot arm Stop; confirming a routine announcement targets the announcement pipeline, not the media pipeline |
+| Microphone mute, HA disconnect, priority takeover or timer | Routine grant revoked or rejected; recheck on detection and confirmation |
+| Priority preemption, seamless playback changes, HA queue | Coordinator disarms prior token and owns all routine submissions; no ESP announcement enqueue; late confirmation cannot be used for a later owner |
+| Prior volume setting, PLUM calibration, LED option | No changes made by voice-stop code; existing recovery policies handle playback end |
+
+See [voice-stop.md](voice-stop.md) for the coordinator contract. The ordinary two-message queue test is complete in my installation; the remaining rows are not covered by that result. The public HA example and experimental radar still need their own tests.

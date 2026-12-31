@@ -33,6 +33,7 @@ packages:
           mic_gain_factor: "1"
           media_player_id: external_media_player
           wake_word_id: mww
+  voice_stop: !include voice-stop.yaml
 
 json:
 

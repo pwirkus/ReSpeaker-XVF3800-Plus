@@ -1,0 +1,394 @@
+# Optional voice stop for routine HA announcements, using BCE's existing model.
+# Compatible with formatBCE 2026.12.6 and ESPHome 2026.12.3.
+# The normal wake-word dispatcher below is adapted from formatBCE
+# packages/core/voice-assistant.yaml at 2026.12.6; see licenses/formatBCE-LICENSE.md.
+# https://github.com/formatBCE/Respeaker-ESPHome-integration/blob/2026.12.6/packages/core/voice-assistant.yaml
+
+globals:
+  - id: vs_assist_pending
+    type: bool
+    restore_value: false
+    initial_value: "false"
+  - id: vs_assist_live
+    type: bool
+    restore_value: false
+    initial_value: "false"
+  - id: vs_assist_since
+    type: uint32_t
+    restore_value: false
+    initial_value: "0"
+  - id: vs_token
+    type: std::string
+    restore_value: false
+    initial_value: '""'
+  - id: vs_armed_at
+    type: uint32_t
+    restore_value: false
+    initial_value: "0"
+  - id: vs_external_live
+    type: bool
+    restore_value: false
+    initial_value: "false"
+  - id: vs_external_since
+    type: uint32_t
+    restore_value: false
+    initial_value: "0"
+  - id: vs_window_sequence
+    type: uint32_t
+    restore_value: false
+    initial_value: "0"
+  - id: vs_request_pending
+    type: bool
+    restore_value: false
+    initial_value: "false"
+  - id: vs_request_sequence
+    type: uint32_t
+    restore_value: false
+    initial_value: "0"
+  - id: vs_requested_at
+    type: uint32_t
+    restore_value: false
+    initial_value: "0"
+
+switch:
+  - platform: template
+    id: voice_stop_announcements_enabled
+    name: "Stop głosowy komunikatów"
+    icon: "mdi:stop-circle-outline"
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    on_turn_off:
+      - script.execute: vs_revoke
+
+api:
+  actions:
+    # The HA coordinator grants a single routine announcement BEFORE playing it.
+    # This never grants permission to an already playing or priority announcement.
+    - action: voice_stop_arm
+      variables:
+        token: string
+      then:
+        - lambda: |
+            if (token.empty() || token.size() > 64 ||
+                !id(vs_token).empty() ||
+                !id(voice_stop_announcements_enabled).state ||
+                !id(assist_ha_connected) || !id(assist_priority_valid) ||
+                id(assist_priority_held) || id(mic_mute_switch).state ||
+                id(timer_ringing).state || id(va).is_running() ||
+                id(vs_assist_pending) || id(vs_assist_live) ||
+                id(external_media_player).state ==
+                    media_player::MEDIA_PLAYER_STATE_ANNOUNCING) {
+              ESP_LOGD("voice_stop", "Routine grant refused");
+              return;
+            }
+            id(vs_token) = token;
+            id(vs_armed_at) = millis();
+            id(vs_external_live) = false;
+            id(vs_request_pending) = false;
+        - script.execute: vs_refresh
+
+    # Release the grant before any priority/preempting playback or on completion.
+    - action: voice_stop_disarm
+      variables:
+        token: string
+      then:
+        - if:
+            condition:
+              lambda: return !token.empty() && token == id(vs_token);
+            then:
+              - script.execute: vs_revoke
+
+    # Detection alone never stops external playback. HA confirms the same request
+    # only after checking its current routine owner, priority and exclusive queue.
+    - action: voice_stop_confirm
+      variables:
+        token: string
+        request_id: string
+      then:
+        - if:
+            condition:
+              lambda: |
+                const uint32_t now = millis();
+                return !token.empty() && token == id(vs_token) &&
+                    request_id == std::to_string(id(vs_request_sequence)) &&
+                    id(vs_request_pending) && id(vs_external_live) &&
+                    static_cast<uint32_t>(now - id(vs_requested_at)) <= 5000U &&
+                    static_cast<uint32_t>(now - id(vs_armed_at)) < 120000U &&
+                    id(voice_stop_announcements_enabled).state &&
+                    id(assist_ha_connected) && id(assist_priority_valid) &&
+                    !id(assist_priority_held) && !id(mic_mute_switch).state &&
+                    !id(timer_ringing).state && !id(va).is_running() &&
+                    !id(vs_assist_pending) && !id(vs_assist_live) &&
+                    id(external_media_player).state ==
+                        media_player::MEDIA_PLAYER_STATE_ANNOUNCING;
+            then:
+              # ESPHome speaker_source STOP clears ONLY its selected pipeline's
+              # playlist. The HA coordinator must send one announcement at a time
+              # and keep the remaining queue in HA (never enqueue on ESP).
+              - media_player.stop:
+                  id: external_media_player
+                  announcement: true
+              - homeassistant.event:
+                  event: esphome.xvf3800_voice_stop_issued
+                  data:
+                    node: "${name}"
+                    token: !lambda return id(vs_token);
+                    request_id: !lambda return std::to_string(id(vs_request_sequence));
+                    window_sequence: !lambda return std::to_string(id(vs_window_sequence));
+              - script.execute: vs_revoke
+
+voice_assistant:
+  on_client_disconnected:
+    - script.execute: vs_revoke
+
+interval:
+  - interval: 100ms
+    then:
+      - script.execute: vs_refresh
+
+script:
+  - id: vs_revoke
+    mode: single
+    then:
+      - lambda: |
+          id(vs_token).clear();
+          id(vs_external_live) = false;
+          id(vs_request_pending) = false;
+
+  # Replace the delayed model lifecycle hook, not the Assist TTS triggers.
+  # The same manager handles Assist and routine announcements. Timer ringing
+  # retains the original BCE timer actions and has precedence.
+  - id: !extend activate_stop_word_once
+    mode: restart
+    then:
+      lambda: |
+        id(vs_token).clear();
+        id(vs_external_live) = false;
+        id(vs_request_pending) = false;
+        id(vs_assist_pending) = true;
+        id(vs_assist_live) = false;
+        id(vs_assist_since) = millis();
+        if (id(external_media_player).state ==
+                media_player::MEDIA_PLAYER_STATE_ANNOUNCING &&
+            id(va).is_running() && !id(timer_ringing).state) {
+          id(vs_assist_pending) = false;
+          id(vs_assist_live) = true;
+        }
+
+  - id: vs_refresh
+    mode: single
+    then:
+      - lambda: |
+          const uint32_t now = millis();
+          const bool announcing = id(external_media_player).state ==
+              media_player::MEDIA_PLAYER_STATE_ANNOUNCING;
+          const bool assist = id(va).is_running();
+          const bool ring = id(timer_ringing).state;
+          const bool muted = id(mic_mute_switch).state;
+
+          // Match the upstream five-second response-start window, then wait
+          // one second of announcement playback before listening for Stop.
+          if (!assist || ring || muted) {
+            id(vs_assist_pending) = false;
+            id(vs_assist_live) = false;
+          } else if (id(vs_assist_pending)) {
+            if (static_cast<uint32_t>(now - id(vs_assist_since)) > 5000U) {
+              id(vs_assist_pending) = false;
+            } else if (announcing) {
+              id(vs_assist_pending) = false;
+              id(vs_assist_live) = true;
+              id(vs_assist_since) = now;
+            }
+          } else if (!announcing) {
+            id(vs_assist_live) = false;
+          }
+
+          if (!id(vs_token).empty()) {
+            const bool valid =
+                id(voice_stop_announcements_enabled).state &&
+                id(assist_ha_connected) && id(assist_priority_valid) &&
+                !id(assist_priority_held) && !muted && !ring && !assist &&
+                !id(vs_assist_pending) && !id(vs_assist_live);
+            const uint32_t age = now - id(vs_armed_at);
+            if (!valid || age >= 120000U ||
+                (!id(vs_external_live) && age > 10000U) ||
+                (id(vs_external_live) && !announcing)) {
+              id(vs_token).clear();
+              id(vs_external_live) = false;
+              id(vs_request_pending) = false;
+            } else if (announcing && !id(vs_external_live)) {
+              id(vs_external_live) = true;
+              id(vs_external_since) = now;
+              ++id(vs_window_sequence);
+            }
+          }
+          if (id(vs_request_pending) &&
+              static_cast<uint32_t>(now - id(vs_requested_at)) > 5000U) {
+            id(vs_request_pending) = false;
+          }
+
+      - if:
+          condition:
+            switch.is_off: timer_ringing
+          then:
+            - if:
+                condition:
+                  lambda: |
+                    const uint32_t now = millis();
+                    if (id(mic_mute_switch).state ||
+                        id(external_media_player).state !=
+                            media_player::MEDIA_PLAYER_STATE_ANNOUNCING) {
+                      return false;
+                    }
+                    if (id(vs_assist_live) && id(va).is_running() &&
+                        static_cast<uint32_t>(now - id(vs_assist_since)) >= 1000U) {
+                      return true;
+                    }
+                    return !id(vs_token).empty() && id(vs_external_live) &&
+                        !id(vs_request_pending) &&
+                        id(voice_stop_announcements_enabled).state &&
+                        id(assist_ha_connected) && id(assist_priority_valid) &&
+                        !id(assist_priority_held) && !id(va).is_running() &&
+                        static_cast<uint32_t>(now - id(vs_external_since)) >= 1000U;
+                then:
+                  - if:
+                      condition:
+                        not:
+                          micro_wake_word.model_is_enabled: stop
+                      then:
+                        - micro_wake_word.enable_model: stop
+                else:
+                  - if:
+                      condition:
+                        micro_wake_word.model_is_enabled: stop
+                      then:
+                        - micro_wake_word.disable_model: stop
+
+micro_wake_word:
+  # Mapping replaces the upstream handler list; appending a second handler
+  # would let BCE stop an announcement before HA checks ownership.
+  on_wake_word_detected:
+    then:
+      - if:
+          condition:
+            lambda: |
+              const bool is_stop = wake_word == "Stop" || wake_word == "stop";
+              const bool assist_stop =
+                  id(vs_assist_live) && id(va).is_running() &&
+                  id(external_media_player).state ==
+                      media_player::MEDIA_PLAYER_STATE_ANNOUNCING &&
+                  static_cast<uint32_t>(
+                      millis() - id(vs_assist_since)) >= 1000U;
+              return is_stop && !id(timer_ringing).state && !assist_stop;
+          then:
+            # A stale or unapproved Stop is ignored, never passed to BCE's
+            # generic wake-word path. Normal wake words and timers are unchanged.
+            - if:
+                condition:
+                  lambda: |
+                    const uint32_t now = millis();
+                    return !id(vs_token).empty() && id(vs_external_live) &&
+                        !id(vs_request_pending) &&
+                        id(voice_stop_announcements_enabled).state &&
+                        id(assist_ha_connected) && id(assist_priority_valid) &&
+                        !id(assist_priority_held) && !id(mic_mute_switch).state &&
+                        !id(timer_ringing).state && !id(va).is_running() &&
+                        !id(vs_assist_pending) && !id(vs_assist_live) &&
+                        id(external_media_player).state ==
+                            media_player::MEDIA_PLAYER_STATE_ANNOUNCING &&
+                        static_cast<uint32_t>(now - id(vs_external_since)) >= 1000U &&
+                        static_cast<uint32_t>(now - id(vs_armed_at)) < 120000U;
+                then:
+                  - lambda: |
+                      id(vs_request_pending) = true;
+                      id(vs_requested_at) = millis();
+                      ++id(vs_request_sequence);
+                  - homeassistant.event:
+                      event: esphome.xvf3800_voice_stop_request
+                      data:
+                        node: "${name}"
+                        token: !lambda return id(vs_token);
+                        request_id: !lambda return std::to_string(id(vs_request_sequence));
+                        window_sequence: !lambda return std::to_string(id(vs_window_sequence));
+                  - script.execute: vs_refresh
+          else:
+              # If the wake word is detected when the device is muted (Possible with the software mute switch): Do nothing
+              - if:
+                  condition:
+                    switch.is_off: mic_mute_switch
+                  then:
+                    - script.execute:
+                        id: send_wake_word_event
+                        wake_word: !lambda return wake_word;
+                    # If a timer is ringing: Stop it, do not start the voice assistant (We can stop timer from voice!)
+                    # "Snooze" stops it too, and rings again later.
+                    - if:
+                        condition:
+                          switch.is_on: timer_ringing
+                        then:
+                          - if:
+                              condition:
+                                lambda: return wake_word == "Snooze";
+                              then:
+                                - logger.log:
+                                    level: INFO
+                                    format: "Wake word: snoozing the ringing timer"
+                                - script.execute: snooze_ring
+                              else:
+                                - logger.log:
+                                    level: INFO
+                                    format: "Wake word ignored: stopping the ringing timer"
+                                - switch.turn_off: timer_ringing
+                        # Stop voice assistant if running
+                        else:
+                          - if:
+                              condition:
+                                voice_assistant.is_running:
+                              then:
+                                - logger.log:
+                                    level: INFO
+                                    format: "Wake word ignored: stopping the running voice assistant"
+                                - voice_assistant.stop:
+                              # Stop any other media player announcement
+                              else:
+                                - if:
+                                    condition:
+                                      media_player.is_announcing:
+                                        id: external_media_player
+                                    then:
+                                      - logger.log:
+                                          level: INFO
+                                          format: "Wake word ignored: stopping the announcement"
+                                      - media_player.stop:
+                                          announcement: true
+                                          id: external_media_player
+                                    # Start the voice assistant and play the wake sound, if enabled
+                                    else:
+                                      # Home Assistant verifies the wake word: light the LEDs now and play
+                                      # no sound, so the command can follow the wake word.
+                                      - if:
+                                          condition:
+                                            lambda: return id(va).is_wake_word_audio_active();
+                                          then:
+                                            - lambda: id(voice_assistant_phase) = ${voice_assist_waiting_for_command_phase_id};
+                                            - script.execute: control_leds
+                                          else:
+                                            - if:
+                                                condition:
+                                                  switch.is_on: wake_sound
+                                                then:
+                                                  - script.execute:
+                                                      id: play_sound
+                                                      priority: true
+                                                      sound_file: "wake_word_triggered_sound"
+                                                  - delay: 300ms
+                                      - voice_assistant.start:
+                                          wake_word: !lambda return wake_word;
+                                      # Device hook, empty here. See the script below.
+                                      - script.execute: wake_word_start_hook
+                  else:
+                    - logger.log:
+                        level: INFO
+                        format: "Wake word ignored: microphone is muted"
+

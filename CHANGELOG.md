@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — v1.1.0
+
+- Optional spoken Stop for ordinary HA announcements, using BCE's existing wake-word model. Off by default.
+- Per-message HA grants, matching request/confirmation events and a dedicated configuration switch with `mdi:stop-circle-outline`.
+- In my HA queue test, Stop interrupted the current TTS item; the waiting item played next and finished. Stopped items are not retried or marked fully heard by my coordinator.
+- Existing Assist/timer paths, PLUM calibration, volume policy and LED controls are unchanged. LD2450 remains opt-in.
+- [ESPHome validation and compilation passed](https://github.com/pwirkus/ReSpeaker-XVF3800-Plus/actions/runs/53018317826) with the switch icon. See [HA integration](docs/voice-stop.md) and [test notes](docs/testing.md) for setup and remaining hardware scenarios.
+
 ## v1.0.0 — first stable audio release
 
 ### Audio
