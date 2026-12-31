@@ -83,10 +83,10 @@ flowchart TD
 > **Do not power the entire reSpeaker XVF3800 through the red-marked XMOS expansion header.** For a wired external supply, use the recommended 5 V and GND pads near the board's USB-C connector, shown in green. This precaution is for the original circular XVF3800 4-Mic Array with XIAO ESP32-S3.
 
 <p align="center">
-  <img src="assets/xvf3800-power-guide.jpg" alt="Original reSpeaker XVF3800 PCB photograph annotated with a red warning at the XMOS expansion header and a green recommendation at the labeled 5 V and GND power pads next to the board USB-C connector" width="760">
+  <img src="assets/xvf3800-power-guide-v2.jpg" alt="Clean reSpeaker XVF3800 PCB photo with enlarged red XMOS expansion header warning and green 5 V and GND pads near USB-C" width="1000">
 </p>
 
-*Original photograph by [pwirkus](https://github.com/pwirkus), with additional annotation. The original photograph is available in the [hardware troubleshooting discussion](https://github.com/formatBCE/Respeaker-ESPHome-integration/issues/153#issuecomment-8213583806).*
+*Clean product photograph of the original circular board (shown without the XIAO module), sourced from [Botland](https://botland.com.pl/img/cms/products_28171/28171_2.jpg). Labels and detail crops were added for this project, using the [Seeed Studio hardware overview and pinout](https://wiki.seeedstudio.com/respeaker_xvf3800_xiao_getting_started/#pin-out) as a reference. See the [original troubleshooting discussion and photograph](https://github.com/formatBCE/Respeaker-ESPHome-integration/issues/153#issuecomment-8213583806). This graphic expresses a precaution, not a confirmed diagnosis or an official manufacturer power-input rating.*
 
 | Marking | Recommendation |
 | --- | --- |
