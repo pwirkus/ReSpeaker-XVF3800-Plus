@@ -17,7 +17,7 @@ Not yet performed on the hardware: alarm interruption during an Assist session, 
 Use a checkout of the exact candidate commit. The [example device](../examples/respeaker.yaml) includes the package directly from that checkout and pins BCE. The Plus package pins PLUM itself. Copy the following fictitious values into `examples/secrets.yaml` for local checks (never commit that file):
 
 ```yaml
-respeaker_api_key: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+respeaker_api_key: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
 wifi_ssid: "CI-example-only"
 wifi_password: "CI-example-only-password"
 ```

@@ -21,7 +21,7 @@ jobs:
       - name: Prepare fictitious secrets
         run: |
           cat > examples/secrets.yaml <<'SECRETS'
-          respeaker_api_key: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+          respeaker_api_key: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
           wifi_ssid: "CI-example-only"
           wifi_password: "CI-example-only-password"
           SECRETS
