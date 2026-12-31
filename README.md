@@ -6,13 +6,15 @@
 
 An independent ESPHome extension for the Seeed Studio reSpeaker XVF3800 USB 4-Mic Array with XIAO ESP32-S3 and Home Assistant.
 
-![Status](https://img.shields.io/badge/status-development-orange)
+![Status](https://img.shields.io/badge/audio-stable-green)
+[![Release](https://img.shields.io/github/v/release/pwirkus/ReSpeaker-XVF3800-Plus?label=release)](https://github.com/pwirkus/ReSpeaker-XVF3800-Plus/releases)
+[![ESPHome validation and compilation](https://github.com/pwirkus/ReSpeaker-XVF3800-Plus/actions/workflows/validate.yml/badge.svg)](https://github.com/pwirkus/ReSpeaker-XVF3800-Plus/actions/workflows/validate.yml)
 ![Base](https://img.shields.io/badge/formatBCE-2026.12.6-blue)
 ![PLUM](https://img.shields.io/badge/PLUM-v1.1.0-purple)
 ![ESPHome](https://img.shields.io/badge/ESPHome-2026.12.3-00A2ED)
 ![Radar](https://img.shields.io/badge/LD2450-experimental-yellow)
 
-[Features](#features) · [Power supply warning](#important-power-supply-connection) · [Installation](#installation) · [Configuration](#configuration) · [Home Assistant](docs/home-assistant.md) · [Testing](docs/testing.md) · [Optional radar](#optional-ld2450-presence-radar) · [Troubleshooting](#troubleshooting)
+[Features](#features) · [Recessed enclosure](#recessed-ceiling-or-wall-enclosure) · [Power supply warning](#important-power-supply-connection) · [Installation](#installation) · [Configuration](#configuration) · [Home Assistant](docs/home-assistant.md) · [Testing](docs/testing.md) · [Optional radar](#optional-ld2450-presence-radar) · [Troubleshooting](#troubleshooting)
 
 ![Seeed Studio reSpeaker XVF3800 and XIAO ESP32-S3](https://files.seeedstudio.com/wiki/respeaker_xvf3800_usb/respeaker-banner.jpg)
 
@@ -21,7 +23,7 @@ An independent ESPHome extension for the Seeed Studio reSpeaker XVF3800 USB 4-Mi
 </div>
 
 > [!IMPORTANT]
-> Development candidate **priority-hardening-20261231-r1**. The project author reports successful validation, compilation and initial device checks of the combined local configuration. The extracted GitHub package requires its own build and hardware tests; the new Home Assistant example has not been tested on the author's device. See [testing status and release criteria](docs/testing.md). No stable release is claimed. The LD2450 extension remains experimental.
+> **v1.0.0 — stable audio milestone.** The extracted audio configuration passed [ESPHome validation and compilation on main](https://github.com/pwirkus/ReSpeaker-XVF3800-Plus/actions/runs/52942745841), and the project author confirms the speaker works. See [Releases](https://github.com/pwirkus/ReSpeaker-XVF3800-Plus/releases) for published tags and [testing status](docs/testing.md) for the scope of verification. The optional LD2450 radar and the example Home Assistant notification manager are not certified by these audio tests. LD2450 is never included by the standard audio package.
 
 ## About
 
@@ -81,6 +83,26 @@ flowchart TD
 - Home Assistant with ESPHome Device Builder.
 - Optional: Hi-Link HLK-LD2450 mmWave radar.
 
+### Recessed ceiling or wall enclosure
+
+This installation uses a circular, recessed enclosure concept suitable for a flush-mounted ceiling or wall voice satellite. Enclosure design credit: **[rudyk001](https://github.com/rudyk001)**. The following CAD views were supplied by the project author; they illustrate the enclosure assembly, not bundled printable design files.
+
+| Side view | Rear perspective |
+| :---: | :---: |
+| <img src="assets/enclosure/side-view.webp" alt="CAD side view showing the assembly depth and mounted circular board" width="430"> | <img src="assets/enclosure/rear-perspective.webp" alt="CAD angled view of the rear enclosure and mounting flange" width="430"> |
+| **Circular mounting view** | **Front assembly perspective** |
+| <img src="assets/enclosure/mounting-view.webp" alt="CAD view of the circular mounting plate and fastening holes" width="430"> | <img src="assets/enclosure/front-perspective.webp" alt="CAD angled view of the circular cover, mounting posts and housing" width="430"> |
+
+#### Speaker used in this build
+
+<p align="center">
+  <img src="assets/enclosure/speaker-module.webp" alt="Compact enclosed speaker with two-wire connection used in the author's build" width="340">
+</p>
+
+The project author uses the pictured enclosed speaker module. The exact model and electrical ratings are not specified here; confirm your speaker's impedance, power rating and physical clearance against the board documentation before installation.
+
+Allow space for the PCB, microphone openings, acoustic output, wiring, ventilation and access for servicing. Check the actual dimensions before cutting a ceiling or wall opening. The CAD illustrations are reference views only; no STL or CAD source files are distributed in this repository.
+
 ### Important: power supply connection
 
 > [!CAUTION]
@@ -130,14 +152,14 @@ I now use the green-marked power connection, and the replacement board has opera
 | PLUM Dynamic Volume | v1.1.0 |
 | XMOS operating mode | I²S Master 48 kHz |
 | XMOS firmware used in the original setup | 1.1.0 |
-| XVF3800 Plus | priority-hardening-20261231-r1 (development candidate) |
+| XVF3800 Plus | v1.0.0 audio milestone (internal revision `priority-hardening-20261231-r1`) |
 
 ## Installation
 
 1. Back up your complete working device YAML and firmware before changing anything.
 2. Keep the existing device name, Wi-Fi credentials and encryption key.
 3. Retain your existing priority manager and helper. For a new installation, configure the [Home Assistant priority contract](docs/home-assistant.md) before testing.
-4. Use this example in ESPHome Device Builder. It is a **development configuration** until the package has passed testing.
+4. Use the audio-only example in ESPHome Device Builder. The `v1.0.0` ref is available once the corresponding release tag is published; until then, use the verified commit listed below.
 
 ```yaml
 substitutions:
@@ -148,7 +170,7 @@ substitutions:
 packages:
   bce: "github://formatBCE/Respeaker-ESPHome-integration/config/common/respeaker-xvf-satellite-base.yaml@2026.12.6"
 
-  xvf3800_plus: "github://pwirkus/ReSpeaker-XVF3800-Plus/packages/xvf3800-plus.yaml@priority-hardening-20261231-r1"
+  xvf3800_plus: "github://pwirkus/ReSpeaker-XVF3800-Plus/packages/xvf3800-plus.yaml@v1.0.0"
 
 esphome:
   name: ${name}
@@ -174,7 +196,7 @@ Set `respeaker_api_key` to your device's existing encryption key in the local ES
 6. Only install after reviewing the dependency versions, the merged configuration, and the test results.
 7. Test DSP status, wake word, TTS, normal media, alarms, mute and LED behavior.
 
-The example refers to the development branch for this revision, which is mutable. For reproducible builds, replace the ref after `@` with the full verified candidate commit SHA (or a future tested release tag). The [build-only example](examples/respeaker.yaml) instead includes the local checkout. **Plus already includes PLUM v1.1.0; do not include PLUM separately or retain the same local extensions alongside Plus.** Keep BCE as a separate base package. Updating the Git repository alone does not flash your device. Updating with a stock prebuilt firmware image can remove the custom features.
+Use the published `v1.0.0` tag rather than `main` to avoid unexpected changes. Before the tag is available, the exact [CI-verified audio commit](https://github.com/pwirkus/ReSpeaker-XVF3800-Plus/commit/30232f0147200aa4e76f20275e748ced36daa46e) can be used instead by replacing `@v1.0.0` with `@30232f0147200aa4e76f20275e748ced36daa46e`. The audio package does not include LD2450; ESPHome may cache the repository files, but no radar component or UART is compiled from the optional file unless you explicitly add its package. The [build-only example](examples/respeaker.yaml) instead includes the local checkout. **Plus already includes PLUM v1.1.0; do not include PLUM separately or retain the same local extensions alongside Plus.** Keep BCE as a separate base package. Updating the Git repository alone does not flash your device. Updating with a stock prebuilt firmware image can remove the custom features.
 
 ## Configuration
 
@@ -223,7 +245,7 @@ Entity names in the current package retain the original Polish labels. Calibrati
 ## Optional LD2450 presence radar
 
 > [!WARNING]
-> Experimental and disabled by default. This is a separate add-on that must be explicitly included. The proposed UART pins have not yet been verified against the complete formatBCE configuration or tested on this hardware. Do not connect or flash the radar add-on until GPIO and power checks pass.
+> Experimental and **not included or compiled by default**. This separate add-on must be explicitly included. The proposed UART pins have not yet been verified against the complete formatBCE configuration or tested on this hardware. Do not connect or flash the radar add-on until GPIO and power checks pass.
 
 The LD2450 is a 24 GHz radar which can report the position and movement of up to three detected targets. The add-on exposes presence, moving/still target detection, target counts, coordinates, distance, angle, speed and radar link status. Detailed coordinate entities are disabled by default to limit event traffic. Motionless-person detection is not guaranteed.
 
@@ -249,10 +271,10 @@ Use a single appropriately rated regulated supply with parallel branches for the
 Only after GPIO, power and configuration checks, add the following alongside the existing packages:
 
 ```yaml
-  ld2450_presence: "github://pwirkus/ReSpeaker-XVF3800-Plus/packages/ld2450.yaml@main"
+  ld2450_presence: "github://pwirkus/ReSpeaker-XVF3800-Plus/packages/ld2450.yaml@v1.0.0"
 ```
 
-The proposed baud rate is 256000, 8N1. Certain radar firmware (including 2.14.25112412) instead starts at 9600 baud; match the radar's actual setting. The optional package exposes substitutions `xvf_ld2450_tx_pin`, `xvf_ld2450_rx_pin`, and `xvf_ld2450_baud_rate` for local overrides.
+The tag pins the separate experimental file, not a claim that the radar passed hardware testing. If the tag has not yet been published, use the full verified repository commit described in the audio installation section instead. The proposed baud rate is 256000, 8N1. Certain radar firmware (including 2.14.25112412) instead starts at 9600 baud; match the radar's actual setting. The optional package exposes substitutions `xvf_ld2450_tx_pin`, `xvf_ld2450_rx_pin`, and `xvf_ld2450_baud_rate` for local overrides.
 
 See [ESPHome LD2450 documentation](https://esphome.io/components/sensor/ld2450/) for the full radar controls. Adding this package does not modify the XMOS firmware or DSP configuration itself. The base firmware may still perform its normal DSP operations on boot.
 
@@ -270,11 +292,11 @@ See [ESPHome LD2450 documentation](https://esphome.io/components/sensor/ld2450/)
 
 ## Development roadmap
 
-- Validate and compile the extracted package using the [CI workflow](.github/workflows/validate.yml).
-- Complete the [device and HA test matrix](docs/testing.md), including interruptions and malformed memory, before a stable release.
+- Continue CI validation and compilation for each revision using the [CI workflow](.github/workflows/validate.yml).
+- Extend the [device and HA test matrix](docs/testing.md), including controlled interruption and malformed-memory tests.
 - Verify LD2450 GPIO assignments, UART resource availability and power budget on actual hardware.
 - Test radar/audio coexistence and optional room automations.
-- Add a dedicated wiring guide and real installation photos.
+- Add dimensional drawings and real installation photos when available.
 
 ## Credits and licensing
 
