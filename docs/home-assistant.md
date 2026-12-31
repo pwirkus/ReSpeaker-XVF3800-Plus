@@ -35,9 +35,11 @@ data:
 
 **Skip this step if your existing priority manager is working.**
 
-## Optional voice stop (development)
+## Optional voice stop
 
-The v1.1 candidate adds a local Stop listener for an explicitly granted routine announcement. It is disabled by default and requires your coordinator to handle a request event and confirm the current owner's token. Follow the [voice stop guide](voice-stop.md). Do not add a competing manager to an existing installation or use this mechanism for priority alarms.
+I integrated Stop with my existing TTS queue and PLUM priority manager. The speaker requests permission to stop only the current routine announcement. HA checks the live owner and token before confirming; it then continues the original FIFO queue. A stopped item isn't replayed or marked as fully heard.
+
+In my live test, the first of two queued messages stopped on the spoken command, and the second played normally. I kept one queue and one priority manager. The switch is off by default; enabling it alone is not sufficient. The [voice stop guide](voice-stop.md) describes the protocol so you can adapt your own coordinator. The example below is still separate from my working HA setup and does not implement this protocol.
 
 ## Entities
 
@@ -45,7 +47,7 @@ The v1.1 candidate adds a local Stop listener for an explicitly granted routine 
 | --- | --- |
 | Home Assistant | One shared Text helper; one coordinating script/manager |
 | ESPHome / PLUM | Dynamic Volume, Anchor, Strength, RMS, calibration |
-| XVF3800 Plus | Assist day/night sliders, LED switch, seven diagnostics |
+| XVF3800 Plus | Assist day/night sliders, LED switch, seven diagnostics, optional routine Stop switch |
 
 There is no need to duplicate the ESPHome volume sliders or calibration controls as helpers in HA.
 

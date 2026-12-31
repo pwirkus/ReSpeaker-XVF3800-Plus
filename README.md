@@ -2,7 +2,7 @@
 
 # ReSpeaker XVF3800 Plus - by pwirkus
 
-**Adaptive audio · Independent Assist volume · Optional mmWave presence**
+**Adaptive audio · Independent Assist volume · Voice stop · Optional mmWave presence**
 
 An independent ESPHome extension for the Seeed Studio reSpeaker XVF3800 USB 4-Mic Array with XIAO ESP32-S3 and Home Assistant.
 
@@ -22,13 +22,13 @@ An independent ESPHome extension for the Seeed Studio reSpeaker XVF3800 USB 4-Mi
 
 </div>
 
-> **v1.0.0 — first stable audio release.** I use this configuration with my own XVF3800 and it's working well. The GitHub package also passed [ESPHome validation and compilation](https://github.com/pwirkus/ReSpeaker-XVF3800-Plus/actions/runs/52942745841). You can download the [v1.0.0 release](https://github.com/pwirkus/ReSpeaker-XVF3800-Plus/releases/tag/v1.0.0) or install it directly through ESPHome. The LD2450 radar is still experimental and is not included in the audio firmware. See my [test notes](docs/testing.md) for what has and hasn't been tested yet.
+> **New in v1.1 — voice Stop for HA announcements.** I've tested this with my own XVF3800 and Home Assistant queue: saying “Stop” interrupted the first of two messages, and the next one played normally. The [updated ESPHome package builds successfully](https://github.com/pwirkus/ReSpeaker-XVF3800-Plus/actions/runs/53018317826). See the [setup guide](docs/voice-stop.md) and [test notes](docs/testing.md). The original [v1.0.0 audio release](https://github.com/pwirkus/ReSpeaker-XVF3800-Plus/releases/tag/v1.0.0) is still available. LD2450 remains a separate, experimental add-on.
 
 ## About
 
 I started this project because I wanted my ReSpeaker to do three things without constantly changing the volume myself: adjust everyday announcements to the noise in the room, speak at a separate fixed volume for Assist, and let important notifications take priority.
 
-It builds on [formatBCE's voice satellite firmware](https://github.com/formatBCE/Respeaker-ESPHome-integration) and [PLUM Dynamic Volume](https://github.com/AnotherMike-exe/Plum-Satellite-Configs). I've added separate day/night Assist settings, priority handling, LED control and diagnostics.
+It builds on [formatBCE's voice satellite firmware](https://github.com/formatBCE/Respeaker-ESPHome-integration) and [PLUM Dynamic Volume](https://github.com/AnotherMike-exe/Plum-Satellite-Configs). I've added separate day/night Assist settings, priority handling, LED control, diagnostics and an optional spoken Stop for ordinary HA announcements.
 
 This is for the **original circular XVF3800 four-microphone board with XIAO ESP32-S3**, not the reSpeaker Lite, Flex, 44 mm variant or Satellite1.
 
@@ -45,6 +45,7 @@ This is for the **original circular XVF3800 four-microphone board with XIAO ESP3
 | Priority coordination | PLUM and Assist respect the priority helper in HA. Both stop making automatic adjustments if the record is invalid, missing, or the Assist client disconnects. |
 | Protected recovery | Turning PLUM off during protected audio leaves the volume alone. After priority ends, PLUM waits briefly for a fresh accepted RMS reading and keeps its calibration. |
 | Audio diagnostics | Seven read-only entities show who's likely controlling the volume, why PLUM is paused, HA priority state and Assist settings. |
+| Routine announcement Stop | Optional spoken Stop interrupts the current routine TTS item; the next message stays in the HA queue. Requires a compatible HA coordinator. |
 | LED volume indication | Optional switch controlling the existing volume-change LED display. |
 | Hardware integration | Uses the upstream formatBCE wake word, audio, DSP and LED functionality. |
 | Optional LD2450 radar | Experimental, separate UART package for presence and target tracking. |
@@ -152,7 +153,7 @@ I've since switched to the green-marked power connection, and the replacement bo
 | PLUM Dynamic Volume | v1.1.0 |
 | XMOS operating mode | I²S Master 48 kHz |
 | XMOS firmware used in the original setup | 1.1.0 |
-| XVF3800 Plus | v1.0.0 (internal revision `priority-hardening-20261231-r1`) |
+| XVF3800 Plus | v1.0.0 (stable audio); v1.1 voice-stop update (build-checked commit `6e49954`) |
 
 ## Installation
 
@@ -170,7 +171,7 @@ substitutions:
 packages:
   bce: "github://formatBCE/Respeaker-ESPHome-integration/config/common/respeaker-xvf-satellite-base.yaml@2026.12.6"
 
-  xvf3800_plus: "github://pwirkus/ReSpeaker-XVF3800-Plus/packages/xvf3800-plus.yaml@v1.0.0"
+  xvf3800_plus: "github://pwirkus/ReSpeaker-XVF3800-Plus/packages/xvf3800-plus.yaml@6e4995412a33672b3e0cd5c196526a91734ed11e"
 
 esphome:
   name: ${name}
@@ -194,9 +195,9 @@ Set `respeaker_api_key` to your device's existing encryption key in the local ES
 
 5. Run **Validate** first. Then compile without uploading and inspect the output.
 6. Only install after reviewing the dependency versions, the merged configuration, and the test results.
-7. Test DSP status, wake word, TTS, normal media, alarms, mute and LED behavior.
+7. Check DSP status, wake word, routine TTS, normal media, mute and LEDs on a non-critical test setup. Follow the [test notes](docs/testing.md) for timer and priority scenarios.
 
-I recommend using the published `v1.0.0` tag instead of `main` so updates won't unexpectedly change your build. The [build-only example](examples/respeaker.yaml) uses the local checkout for CI.
+The example pins the [voice-stop build `6e49954`](https://github.com/pwirkus/ReSpeaker-XVF3800-Plus/commit/6e4995412a33672b3e0cd5c196526a91734ed11e) including the new switch icon. Use a published release tag once available rather than following `main`. To keep the previous audio-only release, change the Plus ref to `@v1.0.0`. The [build-only example](examples/respeaker.yaml) uses the local checkout for CI.
 
 **Plus already includes PLUM v1.1.0.** Keep formatBCE as the separate base package, but remove any duplicate PLUM package and local copies of the Plus extensions. The LD2450 radar is not compiled unless you add its separate package.
 
@@ -227,6 +228,7 @@ See the [Home Assistant setup guide](docs/home-assistant.md) for details. Keep j
 | Głośność Assist - dzień | Daytime fixed Assist volume. |
 | Głośność Assist - noc | Nighttime fixed Assist volume. |
 | LED przy zmianie głośności | Enables the existing LED volume indication. |
+| Stop głosowy komunikatów | Optional spoken Stop for routine HA announcements (`mdi:stop-circle-outline`); off by default. |
 
 Day/night sliders use `restore_value: true`; initial defaults do not replace values already stored on the device. 
 
@@ -246,13 +248,15 @@ These are read-only diagnostics. They update when their values change. The regul
 
 I've kept the original Polish entity names. Calibrate PLUM while the speaker is idle, first in a quiet room and then with typical background noise. Adjust the volume to suit your speaker and room.
 
-## Voice stop for routine HA announcements (v1.1 development)
+## Voice stop for routine HA announcements
 
-The existing Stop model from formatBCE already handles Assist replies and ringing timers. I'm extending it to ordinary Home Assistant announcements without adding another wake-word engine.
+formatBCE already handles Stop during Assist replies and ringing timers. I wanted the same convenience for ordinary HA announcements, without losing the rest of my TTS queue.
 
-The new **Stop głosowy komunikatów** switch is off by default. It only allows an explicitly granted routine announcement to listen for Stop. The HA coordinator must grant a unique token before playing one message, then confirm a matching stop request. Music is not targeted. Priority, disconnected/invalid HA state, microphone mute and ringing timers block the new routine path.
+In my setup the queue stays in Home Assistant. I tested two messages: the first was playing and the second waiting. Saying “Stop” interrupted the first, and the second started automatically and finished normally. The stopped message is not replayed or recorded as fully heard.
 
-This is still a development feature. It needs a small change in your HA coordinator and testing on the device; enabling the switch alone is not enough. See [Voice stop setup](docs/voice-stop.md) for the action names, events, queue requirements and rollback. The original wake-word behavior is not a general safety-alarm lockout.
+The new **Stop głosowy komunikatów** switch (`mdi:stop-circle-outline`) is off by default. Only a routine message explicitly armed by the HA coordinator is eligible. Each message gets its own token, and HA must confirm the matching request. Music is not targeted. Priority audio, invalid/disconnected HA state, microphone mute and ringing timers block the added routine path.
+
+Keep your existing queue and priority manager; do not install a second one. The firmware does not configure HA automatically. See [Voice stop setup](docs/voice-stop.md) for the action names, events, integration details and rollback. My queue test passed; recovery and protected takeover scenarios still need separate testing. The original wake-word behavior is not a general safety-alarm lockout.
 
 ## Optional LD2450 presence radar
 

@@ -1,6 +1,8 @@
-# Voice stop for routine HA announcements (development)
+# Voice stop for routine HA announcements
 
-This is an optional extension to the existing formatBCE Stop model in the v1.1 candidate. The normal Assist response and timer Stop/Snooze paths remain local. The new configuration switch **Stop głosowy komunikatów** is off by default. It needs HA support before it can stop ordinary announcements.
+I added this because I wanted to say “Stop” during a long Home Assistant announcement without dropping the remaining messages. It uses the existing formatBCE Stop model; normal Assist replies and timer Stop/Snooze paths stay local. The **Stop głosowy komunikatów** switch (`mdi:stop-circle-outline`) is off by default and needs a compatible HA coordinator.
+
+I tested it with two TTS messages in my own HA queue: the first was interrupted by voice, and the second played normally. See [test notes](testing.md) for the versions and the scenarios that remain open.
 
 ## Why a confirmation from HA?
 
@@ -42,8 +44,8 @@ These are **integration fragments**, not a standalone alarm manager. The script 
 # Inside your existing, serialized routine-playback sequence.
 # routine_token is the unique owner token already recorded by the manager.
 - action: esphome.respeaker_example_voice_stop_arm
-  data:
-    token: "{{ routine_token }}"
+  data: >-
+    {{ dict(token=routine_token | string) }}
 - action: tts.speak
   target:
     entity_id: tts.example_engine
@@ -63,13 +65,17 @@ conditions:
   - condition: template
     value_template: "{{ trigger.event.data.node == 'respeaker-example' }}"
 actions:
-  - action: script.example_audio_coordinator
-    data:
-      operation: voice_stop_request
-      node: "{{ trigger.event.data.node }}"
-      token: "{{ trigger.event.data.token }}"
-      request_id: "{{ trigger.event.data.request_id }}"
-      window_sequence: "{{ trigger.event.data.window_sequence }}"
+  - action: script.turn_on
+    target:
+      entity_id: script.example_audio_coordinator
+    data: >-
+      {{ dict(variables=dict(
+           operation='voice_stop_request',
+           node=trigger.event.data.node | string,
+           token=trigger.event.data.token | string,
+           request_id=trigger.event.data.request_id | string,
+           window_sequence=trigger.event.data.window_sequence | string
+         )) }}
 mode: parallel
 max: 5
 ```
@@ -79,9 +85,9 @@ The existing coordinator must accept a stop request while a routine message is p
 ```yaml
 # Only inside the owner's confirmed routine stop path.
 - action: esphome.respeaker_example_voice_stop_confirm
-  data:
-    token: "{{ current_routine_token }}"
-    request_id: "{{ accepted_request_id }}"
+  data: >-
+    {{ dict(token=current_routine_token | string,
+            request_id=accepted_request_id | string) }}
 ```
 
 Handle the matching `esphome.xvf3800_voice_stop_issued` event (same device, token, request ID) and observe the actual end of the current item's playback. Record it as interrupted only if the coordinator can establish that outcome; if completion and Stop race, use an unknown/stop-requested outcome instead of claiming it was fully heard. Continue the HA queue normally. Don't clear all scripts, mute state, priority memory or PLUM.
@@ -90,15 +96,33 @@ Handle the matching `esphome.xvf3800_voice_stop_issued` event (same device, toke
 
 ```yaml
 - action: esphome.respeaker_example_voice_stop_disarm
-  data:
-    token: "{{ current_routine_token }}"
+  data: >-
+    {{ dict(token=current_routine_token | string) }}
 ```
 
 If you cannot maintain this single-owner contract, disable the new switch. Neither the device nor the event can determine which URI is currently audible across a seamless transition to another message. The normal formatBCE wake words can still interrupt playback as before; this extension does not globally prevent all methods of silencing alarms. Do not rely on this speaker path as the sole safety alarm.
 
+## My HA integration
+
+I kept my original queued announcement script (`mode: queued`, maximum 20), single-message playback, priority handover and shared PLUM manager. My manager now owns the short Stop transactions in addition to the volume priority decisions. Separate HA event handlers forward the request and issued events without waiting for the entire TTS queue.
+
+- Each playback attempt gets a fresh token. Only the current routine item can authorize the request, and the matching node, token, request ID, sequence and five-second request window are checked.
+- The manager revokes the grant at the end of playback, on priority takeover, when the relevant entities become unavailable, and at HA startup. That does not clear the PLUM priority record.
+- After an accepted Stop, my manager records `voice_stop_unknown`, not `done`, and does not replay the item. The next queued message continues normally. A stop-issued event alone cannot establish what was heard.
+- Keep token and request identifiers as strings. In HA templates I render complete data maps (as in the fragments above) to avoid numeric-looking identifiers being converted to numbers. If you store the grant as JSON in a text helper, serialize it as a string and respect the helper's length limit.
+- Keep the existing priority and alarm behavior. The routine path is opt-in; it is not a replacement for protected notification or emergency playback.
+
+This describes how my own manager works, rather than a complete drop-in HA package. Adapt the fragments to your existing queue and manager, validate the resulting HA configuration, and test the ownership and recovery cases. A HA `script.queued` queue is not persistent across a restart.
+
 ## Installation and rollback
 
-The development branch contains the new file and includes it in Plus. The v1.0.0 release remains unchanged. Once a new version has been tested and published, update the Plus package ref (keep the BCE 2026.12.6 base and secrets), Validate, compile, then decide when to upload. Do not include PLUM or voice-stop separately. LD2450 remains opt-in.
+Use the build-checked Plus revision below for the voice-stop feature and icon. Keep the existing BCE 2026.12.6 base, secrets and OTA configuration.
+
+```yaml
+  xvf3800_plus: "github://pwirkus/ReSpeaker-XVF3800-Plus/packages/xvf3800-plus.yaml@6e4995412a33672b3e0cd5c196526a91734ed11e"
+```
+
+Validate and compile before uploading. Once the corresponding release tag is published, use that tag instead of the commit. The v1.0.0 release remains unchanged. Plus includes PLUM and voice-stop internally; do not include either separately. LD2450 remains opt-in.
 
 After installation, first test the base Assist and timer behavior with the switch off, then test one non-critical TTS on a separate test setup with the coordinator. See [testing.md](testing.md). No live HA changes are installed by fetching the ESPHome package.
 
