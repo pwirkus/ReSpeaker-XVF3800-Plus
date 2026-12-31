@@ -1,12 +1,13 @@
 # ReSpeaker XVF3800 Plus
-# Version: 1.0.0 (candidate)
+# Revision: priority-hardening-20261231-r1
+# Status: development candidate
 # Maintainer: pwirkus
 #
-# Designed for Seeed reSpeaker XVF3800 4-Mic Array
-# with XIAO ESP32-S3.
+# Original circular Seeed reSpeaker XVF3800 with XIAO ESP32-S3.
 #
 # Compatibility target:
 # formatBCE 2026.12.6
+# ESPHome 2026.12.3
 # PLUM v1.1.0
 #
 # Credits:
@@ -16,6 +17,9 @@
 # PLUM-derived calculation:
 # Copyright (c) 2026 Plum Solutions
 # MIT license - see licenses/PLUM-MIT.txt
+#
+# Include the formatBCE base package separately in the main device YAML.
+# This package already includes PLUM; do not include PLUM a second time.
 
 packages:
   plum_dynamic_volume:
@@ -62,6 +66,41 @@ globals:
     restore_value: false
     initial_value: "true"
 
+  - id: assist_priority_valid
+    type: bool
+    restore_value: false
+    initial_value: "false"
+
+  - id: assist_priority_seen
+    type: bool
+    restore_value: false
+    initial_value: "false"
+
+  - id: assist_ha_connected
+    type: bool
+    restore_value: false
+    initial_value: "false"
+
+  - id: dv_have_fresh_rms
+    type: bool
+    restore_value: false
+    initial_value: "false"
+
+  - id: dv_last_fresh_rms_ms
+    type: uint32_t
+    restore_value: false
+    initial_value: "0"
+
+  - id: dv_resume_pending
+    type: bool
+    restore_value: false
+    initial_value: "true"
+
+  - id: dv_resume_after_ms
+    type: uint32_t
+    restore_value: false
+    initial_value: "0"
+
 text_sensor:
   - platform: homeassistant
     id: assist_priority_memory
@@ -70,18 +109,130 @@ text_sensor:
     on_value:
       - lambda: |
           bool held = true;
-          const bool valid = json::parse_json(x, [&held](JsonObject root) -> bool {
-            if (!root["v"].is<int>() || root["v"].as<int>() != 1 ||
-                !root["h"].is<bool>()) return false;
-            held = root["h"].as<bool>();
-            return true;
-          });
+
+          const bool valid = json::parse_json(
+              x,
+              [&held](JsonObject root) -> bool {
+                if (!root["v"].is<int>() ||
+                    root["v"].as<int>() != 1 ||
+                    !root["h"].is<bool>()) {
+                  return false;
+                }
+
+                held = root["h"].as<bool>();
+                return true;
+              }
+          );
+
+          const bool was_blocked =
+              !id(assist_priority_valid) ||
+              id(assist_priority_held);
+
+          id(assist_priority_seen) = true;
+          id(assist_priority_valid) = valid;
           id(assist_priority_held) = !valid || held;
-          if (id(assist_fixed_volume_active) && id(assist_priority_held)) {
-            ESP_LOGI("assist_volume", "Priority audio owns volume; Assist will not restore it yet");
+
+          if (was_blocked && valid && !held) {
+            id(last_dynamic_volume_calculation) = NAN;
+            id(dv_resume_pending) = true;
+            id(dv_resume_after_ms) = millis() + 3000U;
           }
 
+          if (id(assist_fixed_volume_active) &&
+              id(assist_priority_held)) {
+            ESP_LOGI(
+                "assist_volume",
+                "Priority audio owns volume; Assist will not restore it yet"
+            );
+          }
+
+  - platform: template
+    id: audio_policy_owner
+    name: "Audio - regulator głośności"
+    entity_category: diagnostic
+    icon: "mdi:account-switch"
+    update_interval: never
+
+  - platform: template
+    id: audio_policy_block
+    name: "Audio - powód blokady PLUM"
+    entity_category: diagnostic
+    icon: "mdi:shield-lock-outline"
+    update_interval: never
+
+  - platform: template
+    id: audio_priority_data
+    name: "Audio - dane priorytetu HA"
+    entity_category: diagnostic
+    icon: "mdi:database-check-outline"
+    update_interval: never
+
+  - platform: template
+    id: audio_priority_state
+    name: "Audio - priorytet HA"
+    entity_category: diagnostic
+    icon: "mdi:alert-circle-outline"
+    update_interval: never
+
+  - platform: template
+    id: audio_assist_period
+    name: "Audio - pora Assist"
+    entity_category: diagnostic
+    icon: "mdi:theme-light-dark"
+    update_interval: never
+
+  - platform: template
+    id: audio_policy_revision
+    name: "Audio - rewizja sterowania"
+    entity_category: diagnostic
+    icon: "mdi:source-commit"
+    update_interval: never
+
 switch:
+  - id: !extend dynamic_volume_switch
+    # A mapping replaces the upstream action list instead of appending to it.
+    turn_off_action:
+      lambda: |
+        // Preserve the upstream boot guard.
+        if (!std::isfinite(id(last_dynamic_volume_calculation))) {
+          return;
+        }
+
+        // Invalidate the deadband even when Anchor restoration is blocked.
+        id(last_dynamic_volume_calculation) = NAN;
+
+        if (!id(assist_ha_connected) ||
+            !id(assist_priority_valid) ||
+            id(assist_priority_held) ||
+            id(timer_ringing).state ||
+            id(assist_fixed_volume_active) ||
+            id(va).is_running()) {
+          return;
+        }
+
+        const auto state = id(external_media_player).state;
+
+        if (state == media_player::MEDIA_PLAYER_STATE_PLAYING ||
+            state == media_player::MEDIA_PLAYER_STATE_ANNOUNCING) {
+          return;
+        }
+
+        const float anchor = id(dynamic_volume_anchor).state;
+
+        if (!std::isfinite(anchor)) {
+          return;
+        }
+
+        id(external_media_player).make_call()
+            .set_volume(clamp(anchor, 0.0f, 1.0f))
+            .perform();
+
+        ESP_LOGD(
+            "dynamic_volume",
+            "Disabled while idle; restoring anchor %.2f",
+            anchor
+        );
+
   - platform: template
     id: volume_change_led_enabled
     name: "LED przy zmianie głośności"
@@ -134,7 +285,16 @@ voice_assistant:
   on_end:
     - script.execute: assist_fixed_volume_release
 
+  on_client_connected:
+    - lambda: id(assist_ha_connected) = true;
+
   on_client_disconnected:
+    - lambda: |
+        id(assist_ha_connected) = false;
+        id(assist_priority_valid) = false;
+        id(assist_priority_seen) = false;
+        id(assist_priority_held) = true;
+        id(dv_resume_pending) = true;
     - script.execute: assist_fixed_volume_release
 
 interval:
@@ -145,14 +305,19 @@ interval:
             lambda: |
               return id(assist_fixed_volume_active) &&
                      !id(va).is_running() &&
-                     id(external_media_player).state != media_player::MEDIA_PLAYER_STATE_ANNOUNCING &&
-                     static_cast<uint32_t>(millis() - id(assist_fixed_volume_since)) > 10000U &&
+                     id(external_media_player).state !=
+                         media_player::MEDIA_PLAYER_STATE_ANNOUNCING &&
+                     static_cast<uint32_t>(
+                         millis() - id(assist_fixed_volume_since)
+                     ) > 10000U &&
                      !id(assist_fixed_volume_release).is_running();
           then:
             - script.execute: assist_fixed_volume_release
 
+      - script.execute: update_audio_diagnostics
+
 script:
-  # Run before the upstream wake sound.
+  # This hook runs before the upstream wake sound.
   - id: !extend send_wake_word_event
     then:
       - if:
@@ -161,7 +326,8 @@ script:
               return !id(mic_mute_switch).state &&
                      !id(timer_ringing).state &&
                      !id(va).is_running() &&
-                     id(external_media_player).state != media_player::MEDIA_PLAYER_STATE_ANNOUNCING;
+                     id(external_media_player).state !=
+                         media_player::MEDIA_PLAYER_STATE_ANNOUNCING;
           then:
             - script.execute: assist_fixed_volume_begin
 
@@ -171,28 +337,49 @@ script:
       - script.stop: assist_fixed_volume_release
 
       - lambda: |
-          if (id(assist_fixed_volume_active)) return;
-          if (id(assist_priority_held) || id(timer_ringing).state) return;
+          if (id(assist_fixed_volume_active)) {
+            return;
+          }
+
+          if (!id(assist_ha_connected) ||
+              !id(assist_priority_valid) ||
+              id(assist_priority_held) ||
+              id(timer_ringing).state) {
+            return;
+          }
 
           const auto now = id(homeassistant_time).now();
 
           if (!now.is_valid()) {
-            ESP_LOGW("assist_volume", "Clock not synchronized; retaining existing volume");
+            ESP_LOGW(
+                "assist_volume",
+                "Clock not synchronized; retaining existing volume"
+            );
             return;
           }
 
-          const bool weekend = now.day_of_week == 1 || now.day_of_week == 7;
-          const bool night = now.hour >= 22 || now.hour < (weekend ? 7 : 6);
+          const bool weekend =
+              now.day_of_week == 1 ||
+              now.day_of_week == 7;
+
+          const bool night =
+              now.hour >= 22 ||
+              now.hour < (weekend ? 7 : 6);
 
           const float previous = id(external_media_player).volume;
+
           const float configured = night ?
               id(assist_volume_night).state :
               id(assist_volume_day).state;
 
-          if (!std::isfinite(previous) || !std::isfinite(configured)) return;
+          if (!std::isfinite(previous) ||
+              !std::isfinite(configured)) {
+            return;
+          }
 
           id(assist_fixed_volume_previous) = previous;
-          id(assist_fixed_volume_target) = clamp(configured / 100.0f, 0.0f, 1.0f);
+          id(assist_fixed_volume_target) =
+              clamp(configured / 100.0f, 0.0f, 1.0f);
           id(assist_fixed_volume_since) = millis();
           id(assist_fixed_volume_active) = true;
 
@@ -213,20 +400,30 @@ script:
       - wait_until:
           condition:
             lambda: |
-              return !id(va).is_running() &&
+              return id(assist_ha_connected) &&
+                     id(assist_priority_valid) &&
+                     !id(va).is_running() &&
                      !id(assist_priority_held) &&
                      !id(timer_ringing).state &&
-                     id(external_media_player).state != media_player::MEDIA_PLAYER_STATE_ANNOUNCING;
+                     id(external_media_player).state !=
+                         media_player::MEDIA_PLAYER_STATE_ANNOUNCING;
 
       - delay: 3s
 
       - lambda: |
-          if (id(va).is_running() ||
+          if (!id(assist_ha_connected) ||
+              !id(assist_priority_valid) ||
+              id(va).is_running() ||
               id(assist_priority_held) ||
               id(timer_ringing).state ||
-              id(external_media_player).state == media_player::MEDIA_PLAYER_STATE_ANNOUNCING) return;
+              id(external_media_player).state ==
+                  media_player::MEDIA_PLAYER_STATE_ANNOUNCING) {
+            return;
+          }
 
-          if (!id(assist_fixed_volume_active)) return;
+          if (!id(assist_fixed_volume_active)) {
+            return;
+          }
 
           const float current = id(external_media_player).volume;
           const float previous = id(assist_fixed_volume_previous);
@@ -237,6 +434,8 @@ script:
 
           id(assist_fixed_volume_active) = false;
           id(dynamic_volume_busy_until) = millis() + 3000U;
+          id(dv_resume_after_ms) = id(dynamic_volume_busy_until);
+          id(dv_resume_pending) = true;
           id(last_dynamic_volume_calculation) = NAN;
 
           if (still_ours && std::isfinite(previous)) {
@@ -248,10 +447,12 @@ script:
           ESP_LOGI(
               "assist_volume",
               "Assist released volume; %s; PLUM switch unchanged",
-              still_ours ? "previous level restored" : "external level retained"
+              still_ours ?
+                  "previous level restored" :
+                  "external level retained"
           );
 
-  # Optional LED indication of volume changes.
+  # A mapping replaces the upstream action list instead of appending to it.
   - id: !extend control_leds_volume_changed
     then:
       if:
@@ -265,30 +466,65 @@ script:
               uint32_t colors[12] = {0};
               id(respeaker).set_led_ring(colors);
 
-  # PLUM v1.1.0 calculation with Assist session guards.
+  # PLUM v1.1.0 calculation with priority/session/recovery guards.
   - id: !extend update_dynamic_volume
     then:
       lambda: |
-        if (id(assist_fixed_volume_active) || id(va).is_running()) return;
+        if (!id(assist_ha_connected) ||
+            !id(assist_priority_valid) ||
+            id(assist_priority_held) ||
+            id(timer_ringing).state ||
+            id(assist_fixed_volume_active) ||
+            id(va).is_running()) {
+          return;
+        }
+
+        const uint32_t now_ms = millis();
+
+        if (!id(dv_have_fresh_rms) ||
+            static_cast<uint32_t>(
+                now_ms - id(dv_last_fresh_rms_ms)
+            ) > 10000U) {
+          return;
+        }
+
+        if (id(dv_resume_pending) &&
+            static_cast<int32_t>(
+                id(dv_last_fresh_rms_ms) - id(dv_resume_after_ms)
+            ) < 0) {
+          return;
+        }
 
         if (id(dynamic_volume_busy_until) != 0 &&
-            static_cast<int32_t>(millis() - id(dynamic_volume_busy_until)) < 0) return;
+            static_cast<int32_t>(
+                millis() - id(dynamic_volume_busy_until)
+            ) < 0) {
+          return;
+        }
 
-        if (!id(dynamic_volume_switch).state) return;
+        if (!id(dynamic_volume_switch).state) {
+          return;
+        }
 
         const auto mp_state = id(external_media_player).state;
 
         if (mp_state == media_player::MEDIA_PLAYER_STATE_PLAYING ||
-            mp_state == media_player::MEDIA_PLAYER_STATE_ANNOUNCING) return;
+            mp_state == media_player::MEDIA_PLAYER_STATE_ANNOUNCING) {
+          return;
+        }
 
         const float ambient_level = id(ambient_sound_level).state;
 
-        if (!std::isfinite(ambient_level)) return;
+        if (!std::isfinite(ambient_level)) {
+          return;
+        }
 
         const float anchor = id(dynamic_volume_anchor).state;
         const float strength = id(dynamic_volume_strength).state;
 
-        if (!std::isfinite(anchor) || !std::isfinite(strength)) return;
+        if (!std::isfinite(anchor) || !std::isfinite(strength)) {
+          return;
+        }
 
         const float curved = powf(
             clamp(ambient_level, 0.0f, 100.0f) / 100.0f,
@@ -308,8 +544,12 @@ script:
         const float last = id(last_dynamic_volume_calculation);
 
         if (std::isfinite(last) &&
-            fabsf(target - last) < static_cast<float>(${dv_volume_deadband})) return;
+            fabsf(target - last) <
+                static_cast<float>(${dv_volume_deadband})) {
+          return;
+        }
 
+        id(dv_resume_pending) = false;
         id(last_dynamic_volume_calculation) = target;
         id(dynamic_volume_target).publish_state(target);
 
@@ -326,3 +566,160 @@ script:
             anchor,
             target
         );
+
+  # Diagnostics publish on changes only and never control hardware.
+  - id: update_audio_diagnostics
+    mode: single
+    then:
+      - lambda: |
+          const bool connected = id(assist_ha_connected);
+          const bool valid =
+              connected && id(assist_priority_valid);
+          const bool held =
+              valid && id(assist_priority_held);
+          const bool session =
+              id(assist_fixed_volume_active) ||
+              id(va).is_running();
+
+          const auto state = id(external_media_player).state;
+
+          const bool playback =
+              state == media_player::MEDIA_PLAYER_STATE_PLAYING ||
+              state == media_player::MEDIA_PLAYER_STATE_ANNOUNCING;
+
+          const uint32_t now_ms = millis();
+
+          const bool fresh =
+              id(dv_have_fresh_rms) &&
+              static_cast<uint32_t>(
+                  now_ms - id(dv_last_fresh_rms_ms)
+              ) <= 10000U;
+
+          const bool recovery =
+              (
+                id(dynamic_volume_busy_until) != 0 &&
+                static_cast<int32_t>(
+                    now_ms - id(dynamic_volume_busy_until)
+                ) < 0
+              ) ||
+              (
+                id(dv_resume_pending) &&
+                (
+                  !fresh ||
+                  static_cast<int32_t>(
+                      id(dv_last_fresh_rms_ms) -
+                      id(dv_resume_after_ms)
+                  ) < 0
+                )
+              );
+
+          const char *data =
+              !connected ? "Brak połączenia HA" :
+              !id(assist_priority_seen) ? "Oczekiwanie na dane" :
+              !id(assist_priority_valid) ? "Błędny JSON lub wersja" :
+              "OK";
+
+          const char *priority =
+              !valid ? "Nieznany" :
+              held ? "Aktywny" :
+              "Nieaktywny";
+
+          const char *owner =
+              held ? "Priorytet HA" :
+              id(timer_ringing).state ? "Minutnik" :
+              !valid ? "Oczekiwanie na HA" :
+              session ? "Assist" :
+              playback ? "Odtwarzanie" :
+              !id(dynamic_volume_switch).state ?
+                  "Ręczny / PLUM wyłączony" :
+              recovery || !fresh ?
+                  "PLUM - oczekiwanie na RMS" :
+              "PLUM";
+
+          const char *block =
+              !valid ? data :
+              held ? "Priorytet audio" :
+              id(timer_ringing).state ? "Minutnik" :
+              session ? "Assist" :
+              playback ? "Odtwarzanie" :
+              !id(dynamic_volume_switch).state ? "PLUM wyłączony" :
+              recovery ? "Powrót - oczekiwanie na świeży RMS" :
+              !fresh ? "Brak świeżego RMS" :
+              "Brak";
+
+          const auto now = id(homeassistant_time).now();
+
+          const bool weekend =
+              now.day_of_week == 1 ||
+              now.day_of_week == 7;
+
+          const char *period =
+              !now.is_valid() ? "Nieznana" :
+              (
+                now.hour >= 22 ||
+                now.hour < (weekend ? 7 : 6)
+              ) ? "Noc" : "Dzień";
+
+          const char *revision =
+              "priority-hardening-20261231-r1";
+
+          if (id(audio_policy_owner).state != owner) {
+            id(audio_policy_owner).publish_state(owner);
+          }
+
+          if (id(audio_policy_block).state != block) {
+            id(audio_policy_block).publish_state(block);
+          }
+
+          if (id(audio_priority_data).state != data) {
+            id(audio_priority_data).publish_state(data);
+          }
+
+          if (id(audio_priority_state).state != priority) {
+            id(audio_priority_state).publish_state(priority);
+          }
+
+          if (id(audio_assist_period).state != period) {
+            id(audio_assist_period).publish_state(period);
+          }
+
+          if (id(audio_policy_revision).state != revision) {
+            id(audio_policy_revision).publish_state(revision);
+          }
+
+          const float target =
+              id(assist_fixed_volume_active) ?
+                  id(assist_fixed_volume_target) * 100.0f :
+                  NAN;
+
+          const float old =
+              id(audio_assist_session_target).state;
+
+          if (!id(audio_assist_session_target).has_state() ||
+              std::isfinite(target) != std::isfinite(old) ||
+              (
+                std::isfinite(target) &&
+                fabsf(target - old) >= 0.05f
+              )) {
+            id(audio_assist_session_target).publish_state(target);
+          }
+
+sensor:
+  - id: !extend ambient_sound_monitor
+    rms:
+      filters:
+        - lambda: |
+            // Runs after the upstream feedback, median and EMA filters.
+            // This does not reset or replace their history.
+            id(dv_last_fresh_rms_ms) = millis();
+            id(dv_have_fresh_rms) = true;
+            return x;
+
+  - platform: template
+    id: audio_assist_session_target
+    name: "Audio - cel bieżącej sesji Assist"
+    entity_category: diagnostic
+    icon: "mdi:volume-high"
+    unit_of_measurement: "%"
+    accuracy_decimals: 0
+    update_interval: never

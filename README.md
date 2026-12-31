@@ -12,7 +12,7 @@ An independent ESPHome extension for the Seeed Studio reSpeaker XVF3800 USB 4-Mi
 ![ESPHome](https://img.shields.io/badge/ESPHome-2026.12.3-00A2ED)
 ![Radar](https://img.shields.io/badge/LD2450-experimental-yellow)
 
-[Features](#features) · [Power supply warning](#important-power-supply-connection) · [Installation](#installation) · [Configuration](#configuration) · [Optional radar](#optional-ld2450-presence-radar) · [Troubleshooting](#troubleshooting)
+[Features](#features) · [Power supply warning](#important-power-supply-connection) · [Installation](#installation) · [Configuration](#configuration) · [Home Assistant](docs/home-assistant.md) · [Testing](docs/testing.md) · [Optional radar](#optional-ld2450-presence-radar) · [Troubleshooting](#troubleshooting)
 
 ![Seeed Studio reSpeaker XVF3800 and XIAO ESP32-S3](https://files.seeedstudio.com/wiki/respeaker_xvf3800_usb/respeaker-banner.jpg)
 
@@ -21,7 +21,7 @@ An independent ESPHome extension for the Seeed Studio reSpeaker XVF3800 USB 4-Mi
 </div>
 
 > [!IMPORTANT]
-> This is a development project. The original, combined configuration has been used on the project author's hardware. The newly extracted GitHub package still requires validation, compilation and device testing. The LD2450 extension has not yet been tested on this board. No stable release is claimed.
+> Development candidate **priority-hardening-20261231-r1**. The project author reports successful validation, compilation and initial device checks of the combined local configuration. The extracted GitHub package requires its own build and hardware tests; the new Home Assistant example has not been tested on the author's device. See [testing status and release criteria](docs/testing.md). No stable release is claimed. The LD2450 extension remains experimental.
 
 ## About
 
@@ -34,12 +34,14 @@ The project is intended for the **original circular XVF3800 four-microphone boar
 | Feature | Description |
 | --- | --- |
 | Ambient noise monitoring | PLUM measures the existing microphone audio stream and exposes relative sound level and RMS. |
-| Adaptive volume | Adjusts idle media-player volume according to the ambient measurement, calibration, anchor and strength. |
+| Adaptive volume | Adjusts idle media-player volume according to ambient measurement, calibration, anchor and strength. Protected audio and unknown priority state block changes. |
 | Quiet and loud calibration | PLUM's calibration controls establish the reference range for the room. |
 | Independent Assist volume | Configurable day and night volume sliders, initially 85% and 60%. |
 | Day/night schedule | Night begins at 22:00 and ends at 06:00 on weekdays or 07:00 on weekends, using Europe/Warsaw. |
-| Volume restoration | After an Assist session, restores the previous volume when it still owns the setting; otherwise retains externally changed volume. |
-| Priority coordination | A Home Assistant helper blocks Assist's fixed-volume acquisition and restoration during priority audio. |
+| Volume restoration | After Assist, restores the previous volume when the current level still matches the session target; otherwise retains detected external changes. |
+| Priority coordination | A valid Home Assistant priority record coordinates PLUM and Assist; invalid/missing data or Assist-client disconnect fail closed. |
+| Protected recovery | Disabling PLUM during protected audio does not restore Anchor. After priority release, wait for a fresh accepted RMS sample after the protective delay; calibration history is preserved. |
+| Audio diagnostics | Seven read-only entities reveal the inferred regulator, PLUM block reason, HA state, Assist period/target and revision. |
 | LED volume indication | Optional switch controlling the existing volume-change LED display. |
 | Hardware integration | Uses the upstream formatBCE wake word, audio, DSP and LED functionality. |
 | Optional LD2450 radar | Experimental, separate UART package for presence and target tracking. |
@@ -57,6 +59,8 @@ flowchart TD
     P --> V["Adaptive idle volume"]
     E --> A["Assist day/night policy"]
     H["Home Assistant priority helper"] --> A
+    H --> V
+    E --> D["Audio diagnostics"]
     V --> S["Media player"]
     A --> S
     E --> L["Optional volume LEDs"]
@@ -126,24 +130,25 @@ I now use the green-marked power connection, and the replacement board has opera
 | PLUM Dynamic Volume | v1.1.0 |
 | XMOS operating mode | I²S Master 48 kHz |
 | XMOS firmware used in the original setup | 1.1.0 |
-| XVF3800 Plus | Development candidate |
+| XVF3800 Plus | priority-hardening-20261231-r1 (development candidate) |
 
 ## Installation
 
 1. Back up your complete working device YAML and firmware before changing anything.
 2. Keep the existing device name, Wi-Fi credentials and encryption key.
-3. Set the required Home Assistant priority helper as explained below.
+3. Retain your existing priority manager and helper. For a new installation, configure the [Home Assistant priority contract](docs/home-assistant.md) before testing.
 4. Use this example in ESPHome Device Builder. It is a **development configuration** until the package has passed testing.
 
 ```yaml
 substitutions:
   name: respeaker-xvf3800
   friendly_name: ReSpeaker XVF3800
+  respeaker_lite_ref: "2026.12.6"
 
 packages:
   bce: "github://formatBCE/Respeaker-ESPHome-integration/config/common/respeaker-xvf-satellite-base.yaml@2026.12.6"
 
-  xvf3800_plus: "github://pwirkus/ReSpeaker-XVF3800-Plus/packages/xvf3800-plus.yaml@main"
+  xvf3800_plus: "github://pwirkus/ReSpeaker-XVF3800-Plus/packages/xvf3800-plus.yaml@priority-hardening-20261231-r1"
 
 esphome:
   name: ${name}
@@ -169,21 +174,21 @@ Set `respeaker_api_key` to your device's existing encryption key in the local ES
 6. Only install after reviewing the dependency versions, the merged configuration, and the test results.
 7. Test DSP status, wake word, TTS, normal media, alarms, mute and LED behavior.
 
-The `main` branch is mutable. For normal use, prefer an immutable, tested release or commit instead once one is published. Updating the Git repository alone does not flash your device. Updating with a stock prebuilt firmware image can remove the custom features.
+The example refers to the development branch for this revision, which is mutable. For reproducible builds, replace the ref after `@` with the full verified candidate commit SHA (or a future tested release tag). The [build-only example](examples/respeaker.yaml) instead includes the local checkout. **Plus already includes PLUM v1.1.0; do not include PLUM separately or retain the same local extensions alongside Plus.** Keep BCE as a separate base package. Updating the Git repository alone does not flash your device. Updating with a stock prebuilt firmware image can remove the custom features.
 
 ## Configuration
 
 ### Home Assistant priority helper
 
-The current package reads `input_text.audio_plum_priorytet`. Create a Text helper with that entity ID if you do not already have it. The expected JSON is:
+The package reads `input_text.audio_plum_priorytet` using version 1 of the JSON contract. A valid inactive record is:
 
 ```json
 {"v":1,"h":false}
 ```
 
-When priority audio acquires ownership, your own Home Assistant automation may set the value to `{"v":1,"h":true}` and release it back to false after playback is finished. Do not clear an active priority lock.
+Priority holds use a boolean `h: true`. Missing or invalid data, or loss of the Assist client connection, blocks automatic PLUM volume changes and Assist volume acquisition/restoration. Timers, playback and Assist also protect the audio setting. On hold release, a protective delay and fresh accepted RMS are required before PLUM updates. No automatic expiry clears priority memory.
 
-An absent, invalid or unknown helper value intentionally blocks the fixed Assist-volume policy. The helper is an interoperability contract, not a complete alarm-management automation. PLUM has separate playback and Assist-session guards; the current package does not independently arbitrate every external media-player volume change.
+Read the detailed [Home Assistant contract, queued example and recovery limitations](docs/home-assistant.md). An existing manager must remain the only writer to its helper. The optional [queued notification example](examples/homeassistant/plum-notifications.yaml) is for separate test installations, not a preemptive alarm manager. Do not initialize/reset a working installation's helper or use this example as a safety-alarm gate.
 
 ### Audio controls
 
@@ -196,6 +201,22 @@ An absent, invalid or unknown helper value intentionally blocks the fixed Assist
 | Głośność Assist - dzień | Daytime fixed Assist volume. |
 | Głośność Assist - noc | Nighttime fixed Assist volume. |
 | LED przy zmianie głośności | Enables the existing LED volume indication. |
+
+Day/night sliders use `restore_value: true`; initial defaults do not replace values already stored on the device. 
+
+### Audio diagnostics
+
+| Entity | Interpretation |
+| --- | --- |
+| Audio - regulator głośności | Inferred regulator/owner: PLUM, Assist, HA priority, timer, playback, manual or waiting |
+| Audio - powód blokady PLUM | Current reason for blocking automatic updates, including recovery or missing RMS |
+| Audio - dane priorytetu HA | Connection and JSON/version validity |
+| Audio - priorytet HA | Active, inactive or unknown (Polish state labels) |
+| Audio - pora Assist | Day, night or unknown before clock sync |
+| Audio - cel bieżącej sesji Assist | Acquired session target (%); unknown when no fixed-volume session is held |
+| Audio - rewizja sterowania | `priority-hardening-20261231-r1` |
+
+These diagnostics publish when values change and never change audio themselves. The inferred regulator/owner is based on available states, not full tracking of every external volume command. The target is not a copy of the day/night sliders.
 
 Entity names in the current package retain the original Polish labels. Calibration should be performed with the speaker idle, using representative quiet and noisy conditions. Choose appropriate safe playback levels for your room and speaker.
 
@@ -242,15 +263,15 @@ See [ESPHome LD2450 documentation](https://esphome.io/components/sensor/ld2450/)
 | Missing secret | Verify the exact name in ESPHome's local secrets manager. |
 | Invalid component ID or extend error | Confirm the upstream versions and merged component IDs; do not flash an invalid configuration. |
 | Assist volume doesn't change | Check clock synchronization and valid priority helper JSON. |
-| PLUM doesn't adjust | Check that Dynamic Volume is enabled and no playback or Assist session blocks it. |
+| PLUM doesn't adjust | Check the PLUM block diagnostic, HA priority data, fresh RMS and Dynamic Volume switch. |
 | DSP No response / SCL held low | Check power, soldering and the electrical I²C connection first. Reflashing firmware alone cannot repair a stuck physical bus. |
 | Radar reports unavailable | Check actual UART baud rate, crossed TX/RX, common ground and 5 V supply. |
 | Radar affects audio | Disconnect the optional module and revert to the last known working configuration. |
 
 ## Development roadmap
 
-- Validate the extracted Plus package against the pinned dependencies.
-- Test audio and priority transitions; publish the first tested version.
+- Validate and compile the extracted package using the [CI workflow](.github/workflows/validate.yml).
+- Complete the [device and HA test matrix](docs/testing.md), including interruptions and malformed memory, before a stable release.
 - Verify LD2450 GPIO assignments, UART resource availability and power budget on actual hardware.
 - Test radar/audio coexistence and optional room automations.
 - Add a dedicated wiring guide and real installation photos.

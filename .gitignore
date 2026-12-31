@@ -1,0 +1,3 @@
+# Local ESPHome build/cache and secrets
+.esphome/
+secrets.yaml
