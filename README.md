@@ -12,7 +12,7 @@ An independent ESPHome extension for the Seeed Studio reSpeaker XVF3800 USB 4-Mi
 ![ESPHome](https://img.shields.io/badge/ESPHome-2026.12.3-00A2ED)
 ![Radar](https://img.shields.io/badge/LD2450-experimental-yellow)
 
-[Features](#features) · [Power supply warning](#️-important-power-supply-connection) · [Installation](#installation) · [Configuration](#configuration) · [Optional radar](#optional-ld2450-presence-radar) · [Troubleshooting](#troubleshooting)
+[Features](#features) · [Power supply warning](#important-power-supply-connection) · [Installation](#installation) · [Configuration](#configuration) · [Optional radar](#optional-ld2450-presence-radar) · [Troubleshooting](#troubleshooting)
 
 ![Seeed Studio reSpeaker XVF3800 and XIAO ESP32-S3](https://files.seeedstudio.com/wiki/respeaker_xvf3800_usb/respeaker-banner.jpg)
 
@@ -77,7 +77,7 @@ flowchart TD
 - Home Assistant with ESPHome Device Builder.
 - Optional: Hi-Link HLK-LD2450 mmWave radar.
 
-### ⚠️ Important: power supply connection
+### Important: power supply connection
 
 > [!CAUTION]
 > **Do not use the red-marked XMOS expansion-header pins to supply power to the entire board.** Use the dedicated power connection instead. This precaution applies to the original circular XVF3800 4-Mic Array shown below.
