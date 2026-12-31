@@ -21,7 +21,7 @@ An independent ESPHome extension for the Seeed Studio reSpeaker XVF3800 USB 4-Mi
 </div>
 
 > [!IMPORTANT]
-> This is a development project. The original, combined configuration has been used on the maintainer's hardware. The newly extracted GitHub package still requires validation, compilation and device testing. The LD2450 extension has not yet been tested on this board. No stable release is claimed.
+> This is a development project. The original, combined configuration has been used on the project author's hardware. The newly extracted GitHub package still requires validation, compilation and device testing. The LD2450 extension has not yet been tested on this board. No stable release is claimed.
 
 ## About
 
@@ -80,24 +80,42 @@ flowchart TD
 ### Important: power supply connection
 
 > [!CAUTION]
-> **Do not use the red-marked XMOS expansion-header pins to supply power to the entire board.** Use the dedicated power connection instead. This precaution applies to the original circular XVF3800 4-Mic Array shown below.
+> **Do not power the entire reSpeaker XVF3800 through the red-marked XMOS expansion header.** For a wired external supply, use the recommended 5 V and GND pads near the board's USB-C connector, shown in green. This precaution is for the original circular XVF3800 4-Mic Array with XIAO ESP32-S3.
 
 <p align="center">
-  <img src="https://github.com/user-attachments/assets/487de4f5-78b9-48c0-9b0f-06be8c417755" alt="Maintainer's reSpeaker XVF3800 photograph: red marks the expansion header to avoid as a power input; green marks the dedicated 5 V and GND pads near the USB-C connector" width="520">
+  <img src="assets/xvf3800-power-guide.jpg" alt="Original reSpeaker XVF3800 PCB photograph annotated with a red warning at the XMOS expansion header and a green recommendation at the labeled 5 V and GND power pads next to the board USB-C connector" width="760">
 </p>
 
-*Original annotated photograph by [pwirkus](https://github.com/pwirkus), also posted in the [formatBCE hardware troubleshooting discussion](https://github.com/formatBCE/Respeaker-ESPHome-integration/issues/153#issuecomment-8213583806).*
+*Original photograph by [pwirkus](https://github.com/pwirkus), with additional annotation. The original photograph is available in the [hardware troubleshooting discussion](https://github.com/formatBCE/Respeaker-ESPHome-integration/issues/153#issuecomment-8213583806).*
 
 | Marking | Recommendation |
 | --- | --- |
-| 🔴 **Red** | Do not connect your external power supply to the expansion header to power the whole board, even though it has 5 V and GND pins. |
-| 🟢 **Green** | Use the designated 5 V (+) and GND (−) power pads near the board's USB-C connector for a wired external supply. Verify polarity and the correct pads for your board revision. |
+| 🔴 **Red — XMOS expansion header** | Do not connect an external 5 V supply here to power the whole board, even when using the pins labeled 5 V and GND. |
+| 🟢 **Green — power connection near USB-C** | Recommended connection for a regulated external 5 V supply: 5 V (+) and GND (−). Check the printed labels and board revision before wiring. Alternatively, use the board's USB-C power input. |
 
-- Use one properly regulated **5 V** power source with adequate current capacity.
-- Do not connect an independent USB power source (including the XIAO or XMOS USB port) while external power is applied.
-- Disconnect all power before soldering or changing connections. Never apply 5 V to VDDIO or signal pins.
+#### Why avoid the expansion header as a power input?
 
-The maintainer experienced earlier board failures involving I²C (SCL held LOW), DSP “No response”, loss of audio and LED problems while using the red-marked connection, despite correct supply polarity. The replacement board uses the green-marked connection and has operated correctly in subsequent tests. The exact cause of the earlier failures remains unconfirmed. The electrical equivalence and protection paths of the two connections have not been established; the expansion header could bypass protection circuitry. This is a precaution based on the observed failures and the [upstream maintainer's hardware assessment](https://github.com/formatBCE/Respeaker-ESPHome-integration/issues/153#issuecomment-8215111647), not proof that the header or PLUM caused damage.
+- **Potential bypass of power-input protection.** The USB-C power-entry area has nearby components that warrant attention when evaluating the supply path. If the expansion header is connected downstream of any series protection or input filtering, injecting power there could bypass that circuitry. The exact functions and routing of those components have not been verified. In that case, supply transients or fault currents could reach the board's internal power rail more directly.
+- **Unverified current path.** A 5 V label establishes the nominal rail voltage, not that the connector and its PCB traces are rated to carry the complete board and speaker-amplifier load. Excessive current through an unsuitable connection may cause voltage drops, overheating or resets. The current rating of this header as a whole-board power input has not been established.
+- **Risk of damaging the I/O voltage domain.** VDDIO is adjacent to the 5 V area of the expansion header. It is not a 5 V power-input pin. A misplaced wire or solder bridge could expose the I/O supply or signal pins to an excessive voltage. The [XMOS XVF3800 datasheet](https://www.xmos.com/documentation/XM-014888-PC/pdf/xvf3800_datasheet_v3.2.1.pdf) specifies lower-voltage I/O supply domains (3.3 V and 1.8 V). Such a fault could damage the XMOS, XIAO or other connected circuitry.
+- **Backfeeding between supplies.** Using a separate USB power source at the same time as an external supply can create unintended current paths unless appropriate power isolation is confirmed. Use only one power source.
+
+> [!IMPORTANT]
+> These are possible electrical risks, not confirmation that the red and green connections have different protection circuits. Seeed Studio stated that the schematic of this board was not publicly available in its [hardware discussion](https://github.com/Seeed-Studio/wiki-documents/discussions/2806). Without the schematic or measurements, the connection topology and the actual protection elements cannot be established.
+
+#### Safe installation
+
+- Use a regulated **5 V** power source with enough current capacity for the entire assembly. Never apply a higher USB-PD voltage directly to the board.
+- Verify polarity using the PCB markings: 5 V (+) and GND (−).
+- Disconnect the external power source before connecting USB to either the reSpeaker or XIAO for programming.
+- Disconnect all power before soldering, moving wires or checking continuity. Never apply 5 V to VDDIO or signal pins.
+- Refer to the [Seeed Studio hardware guide](https://wiki.seeedstudio.com/respeaker_xvf3800_xiao_getting_started/) for board identification and pinout.
+
+#### Experience from my own installation
+
+In my earlier builds, I powered the boards through the red-marked expansion header, using the correct 5 V and GND polarity. I never connected two independent power sources at the same time. Some boards subsequently experienced I²C communication failures (SCL held LOW), DSP “No response”, loss of audio and LED ring problems.
+
+I now use the green-marked power connection, and the replacement board has operated correctly in subsequent tests. My experience suggests that the earlier power connection may have contributed to the failures, but the actual cause has not been conclusively identified. The electrical assessment shared by [formatBCE, the author of the upstream integration](https://github.com/formatBCE/Respeaker-ESPHome-integration/issues/153#issuecomment-8215111647), supports using the green-marked connection as a precaution. There is no confirmed evidence that PLUM or the expansion header itself caused permanent damage.
 
 ### Compatibility target
 
@@ -179,7 +197,7 @@ An absent, invalid or unknown helper value intentionally blocks the fixed Assist
 | Głośność Assist - noc | Nighttime fixed Assist volume. |
 | LED przy zmianie głośności | Enables the existing LED volume indication. |
 
-Entity names in the current package retain the maintainer's Polish labels. Calibration should be performed with the speaker idle, using representative quiet and noisy conditions. Choose appropriate safe playback levels for your room and speaker.
+Entity names in the current package retain the original Polish labels. Calibration should be performed with the speaker idle, using representative quiet and noisy conditions. Choose appropriate safe playback levels for your room and speaker.
 
 ## Optional LD2450 presence radar
 
