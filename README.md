@@ -96,10 +96,10 @@ This installation uses a circular, recessed enclosure concept suitable for a flu
 #### Speaker used in this build
 
 <p align="center">
-  <img src="assets/enclosure/speaker-module.webp" alt="Compact enclosed speaker with two-wire connection used in the author's build" width="340">
+  <img src="assets/enclosure/speaker-module.webp" alt="Compact enclosed 5 W, 4 ohm speaker used in the author's build" width="340">
 </p>
 
-The project author uses the pictured enclosed speaker module. The exact model and electrical ratings are not specified here; confirm your speaker's impedance, power rating and physical clearance against the board documentation before installation.
+The project author uses the pictured enclosed speaker module, rated at **5 W** with a nominal impedance of **4 Ω (ohms)**. Confirm the speaker's ratings, amplifier compatibility and physical clearance against the board documentation before installation.
 
 Allow space for the PCB, microphone openings, acoustic output, wiring, ventilation and access for servicing. Check the actual dimensions before cutting a ceiling or wall opening. The CAD illustrations are reference views only; no STL or CAD source files are distributed in this repository.
 
