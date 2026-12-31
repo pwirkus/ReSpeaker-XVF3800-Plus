@@ -1,6 +1,6 @@
 <div align="center">
 
-# ReSpeaker XVF3800 Plus
+# ReSpeaker XVF3800 Plus - by pwirkus
 
 **Adaptive audio · Independent Assist volume · Optional mmWave presence**
 
