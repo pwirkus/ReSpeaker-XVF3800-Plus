@@ -1,0 +1,221 @@
+input_text:
+  audio_plum_priorytet:
+    name: "Audio priority state"
+    max: 255
+    icon: "mdi:shield-lock-outline"
+    # No initial value: preserve restored priority state after HA restart.
+
+script:
+  plum_priority_notification_example:
+    alias: "PLUM - queued priority notification example"
+    description: >-
+      Reference example for serialized notifications.
+      Not a safety-alarm controller or a preemptive priority queue.
+      Interrupted runs may retain their priority hold.
+    mode: queued
+    max: 5
+    max_exceeded: warning
+
+    fields:
+      message:
+        name: "Message"
+        required: true
+        selector:
+          text:
+            multiline: true
+
+      volume_percent:
+        name: "Notification volume"
+        default: 50
+        selector:
+          number:
+            min: 0
+            max: 100
+            step: 1
+
+    sequence:
+      # Replace these example entity IDs.
+      - variables:
+          player: media_player.respeaker_example
+          dynamic_switch: switch.respeaker_example_dynamic_volume
+          satellite: assist_satellite.respeaker_example
+          ringing: switch.respeaker_example_timer_ringing
+          priority_feedback: sensor.respeaker_example_audio_priorytet_ha
+          memory: input_text.audio_plum_priorytet
+          tts_engine: tts.example_engine
+
+          token: "{{ now().strftime('%Y%m%d%H%M%S%f') }}"
+          level: >-
+            {{ (volume_percent | default(50)) | float(-1) / 100 }}
+          m: >-
+            {{ states('input_text.audio_plum_priorytet')
+               | from_json({}) }}
+
+      # Refuse unknown memory, an existing hold or a busy speaker.
+      - condition: template
+        value_template: >-
+          {{ m is mapping
+             and m.get('v') is integer
+             and m.get('v') == 1
+             and m.get('h') is sameas false
+             and is_state(priority_feedback, 'Nieaktywny')
+             and is_state(player, 'idle')
+             and is_state(satellite, 'idle')
+             and is_state(ringing, 'off')
+             and states(dynamic_switch) in ['on', 'off']
+             and is_number(state_attr(player, 'volume_level'))
+             and state_attr(player, 'is_volume_muted') is boolean
+             and 0 <= level <= 1
+             and message | default('') | string | trim | length > 0 }}
+
+      - variables:
+          previous_level: >-
+            {{ state_attr(player, 'volume_level') | float }}
+          previous_dynamic: "{{ is_state(dynamic_switch, 'on') }}"
+          previous_muted: >-
+            {{ state_attr(player, 'is_volume_muted') }}
+
+      # The ESP package reads v/h; the other fields belong to this example.
+      - variables:
+          record: >-
+            {{ dict(
+              v=1,
+              h=true,
+              o=token,
+              p=previous_level,
+              d=previous_dynamic,
+              b=previous_muted,
+              l=level
+            ) | to_json }}
+
+      - condition: template
+        value_template: "{{ record | length <= 255 }}"
+
+      - action: input_text.set_value
+        target:
+          entity_id: "{{ memory }}"
+        data:
+          value: "{{ record }}"
+
+      # Confirm that the ESP has received the priority hold.
+      # This state label matches the current Polish diagnostic package.
+      - wait_template: >-
+          {{ is_state(priority_feedback, 'Aktywny') }}
+        timeout: "00:00:05"
+        continue_on_timeout: false
+
+      - action: switch.turn_off
+        target:
+          entity_id: "{{ dynamic_switch }}"
+
+      - wait_template: "{{ is_state(dynamic_switch, 'off') }}"
+        timeout: "00:00:02"
+        continue_on_timeout: false
+
+      - action: media_player.volume_mute
+        target:
+          entity_id: "{{ player }}"
+        data:
+          is_volume_muted: false
+
+      - action: media_player.volume_set
+        target:
+          entity_id: "{{ player }}"
+        data:
+          volume_level: "{{ level }}"
+
+      - wait_template: >-
+          {{ is_state(player, 'idle')
+             and state_attr(player, 'is_volume_muted') is sameas false
+             and (
+               state_attr(player, 'volume_level') | float(-10) - level
+             ) | abs < 0.01 }}
+        timeout: "00:00:02"
+        continue_on_timeout: false
+
+      - action: tts.speak
+        target:
+          entity_id: "{{ tts_engine }}"
+        data:
+          media_player_entity_id: "{{ player }}"
+          message: "{{ message }}"
+
+      # Observe playback starting before waiting for it to finish.
+      - wait_template: >-
+          {{ states(player) in ['playing', 'buffering'] }}
+        timeout: "00:00:15"
+        continue_on_timeout: false
+
+      - wait_template: "{{ is_state(player, 'idle') }}"
+        timeout: "00:02:00"
+        continue_on_timeout: false
+
+      - delay: "00:00:03"
+
+      - variables:
+          current: "{{ states(memory) | from_json({}) }}"
+
+      # Restore only while this run still owns the hold.
+      - condition: template
+        value_template: >-
+          {{ current is mapping
+             and current.get('v') is integer
+             and current.get('v') == 1
+             and current.get('h') is sameas true
+             and current.get('o') == token
+             and is_state(player, 'idle')
+             and is_state(satellite, 'idle')
+             and is_state(ringing, 'off')
+             and is_number(state_attr(player, 'volume_level'))
+             and state_attr(player, 'is_volume_muted') is boolean }}
+
+      - variables:
+          still_ours: >-
+            {{ (
+              state_attr(player, 'volume_level') | float - level
+            ) | abs < 0.005 }}
+
+      # Preserve an externally changed volume.
+      # In that case, also leave PLUM disabled rather than overriding it.
+      - if:
+          - condition: template
+            value_template: "{{ still_ours }}"
+        then:
+          - action: media_player.volume_set
+            target:
+              entity_id: "{{ player }}"
+            data:
+              volume_level: "{{ previous_level }}"
+
+          - if:
+              - condition: template
+                value_template: "{{ previous_dynamic }}"
+            then:
+              - action: switch.turn_on
+                target:
+                  entity_id: "{{ dynamic_switch }}"
+
+      # Restore prior mute, but do not undo a new manual mute.
+      - action: media_player.volume_mute
+        target:
+          entity_id: "{{ player }}"
+        data:
+          is_volume_muted: >-
+            {{ previous_muted
+               or state_attr(player, 'is_volume_muted') is sameas true }}
+
+      # Recheck ownership before clearing the hold.
+      - condition: template
+        value_template: >-
+          {% set current = states(memory) | from_json({}) %}
+          {{ current is mapping
+             and current.get('v') is integer
+             and current.get('v') == 1
+             and current.get('h') is sameas true
+             and current.get('o') == token }}
+
+      - action: input_text.set_value
+        target:
+          entity_id: "{{ memory }}"
+        data:
+          value: "{{ dict(v=1, h=false) | to_json }}"

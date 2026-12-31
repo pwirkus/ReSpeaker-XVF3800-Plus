@@ -1,0 +1,28 @@
+# Development test configuration. Never use real credentials in the repository.
+# Keep the existing device name and secrets when adapting to a physical device.
+substitutions:
+  name: respeaker-xvf3800-example
+  friendly_name: ReSpeaker XVF3800 Example
+  respeaker_lite_ref: "2026.12.6"
+
+packages:
+  bce: "github://formatBCE/Respeaker-ESPHome-integration/config/common/respeaker-xvf-satellite-base.yaml@2026.12.6"
+  # Test this exact checkout rather than a mutable remote branch.
+  xvf3800_plus: !include ../packages/xvf3800-plus.yaml
+
+esphome:
+  name: ${name}
+  name_add_mac_suffix: false
+  friendly_name: ${friendly_name}
+
+api:
+  encryption:
+    key: !secret respeaker_api_key
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+ota:
+  - platform: esphome
+    encryption:
