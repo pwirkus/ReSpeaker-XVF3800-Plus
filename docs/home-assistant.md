@@ -35,6 +35,10 @@ data:
 
 **Skip this step if your existing priority manager is working.**
 
+## Optional voice stop (development)
+
+The v1.1 candidate adds a local Stop listener for an explicitly granted routine announcement. It is disabled by default and requires your coordinator to handle a request event and confirm the current owner's token. Follow the [voice stop guide](voice-stop.md). Do not add a competing manager to an existing installation or use this mechanism for priority alarms.
+
 ## Entities
 
 | Origin | Controls |

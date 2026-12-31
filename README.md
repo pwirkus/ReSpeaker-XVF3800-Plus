@@ -246,6 +246,14 @@ These are read-only diagnostics. They update when their values change. The regul
 
 I've kept the original Polish entity names. Calibrate PLUM while the speaker is idle, first in a quiet room and then with typical background noise. Adjust the volume to suit your speaker and room.
 
+## Voice stop for routine HA announcements (v1.1 development)
+
+The existing Stop model from formatBCE already handles Assist replies and ringing timers. I'm extending it to ordinary Home Assistant announcements without adding another wake-word engine.
+
+The new **Stop głosowy komunikatów** switch is off by default. It only allows an explicitly granted routine announcement to listen for Stop. The HA coordinator must grant a unique token before playing one message, then confirm a matching stop request. Music is not targeted. Priority, disconnected/invalid HA state, microphone mute and ringing timers block the new routine path.
+
+This is still a development feature. It needs a small change in your HA coordinator and testing on the device; enabling the switch alone is not enough. See [Voice stop setup](docs/voice-stop.md) for the action names, events, queue requirements and rollback. The original wake-word behavior is not a general safety-alarm lockout.
+
 ## Optional LD2450 presence radar
 
 > [!WARNING]

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — v1.1.0 candidate
+
+- Optional spoken Stop for routine HA announcements, using BCE's existing wake-word model. Off by default.
+- HA grant and confirmation actions with per-message tokens; request and stop-command-issued events.
+- Preserves the existing Assist and timer wake-word paths and keeps LD2450 separate. No change to PLUM calibration or volume policy.
+- [HA setup and limitations](docs/voice-stop.md). Build and device tests are required before release.
+
 ## v1.0.0 — first stable audio release
 
 ### Audio

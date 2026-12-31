@@ -57,3 +57,23 @@ Back up existing YAML and settings first. Perform non-critical tests on a test d
 | Build after removing local duplicate extensions | No duplicate PLUM, IDs or scripts; seven diagnostics appear |
 
 Separately validate and test the HA sample (configuration check and script traces, real TTS and entity states). For malformed-memory and disconnect cases use a controlled test system, not the current production helper. I'll keep updating these notes as more scenarios are tested. The sample notification manager and LD2450 need their own tests before they can be considered ready.
+
+## Voice stop — v1.1 candidate
+
+These are additional tests for the development branch, not results from the v1.0.0 release. A successful CI build is not a microphone or playback test. Use a separate test setup with a routine-only coordinator; never exercise real safety alarms for this feature.
+
+| Scenario | Expected result |
+| --- | --- |
+| Switch off, Assist reply >1 s, short reply, cancel/follow-up | Existing Assist Stop path; no routine grant needed; no stale model after reply |
+| Timer and Snooze, with switch off/on | Original timer handling, no external stop request |
+| Switch on, no HA grant or invalid/held priority | No added Stop listener; no external stop action |
+| Valid grant, routine announcement >1 s | Local Stop sends one request with matching token and request ID; no playback stop until HA confirms |
+| Valid matching confirmation within 5 s | Stop command issued for announcement pipeline only; request is consumed; HA verifies actual playback outcome |
+| Wrong/stale token, wrong request ID, expired request or denied event | No stop command; a later eligible detection may request again after timeout |
+| Short TTS, normal end, next routine message | Grant revoked at end; next message needs a new token |
+| Music only / concurrent music | Music alone cannot arm Stop; confirming a routine announcement targets the announcement pipeline, not the media pipeline |
+| Microphone mute, HA disconnect, priority takeover or timer | Routine grant revoked or rejected; recheck on detection and confirmation |
+| Priority preemption, seamless playback changes, HA queue | Coordinator disarms prior token and owns all routine submissions; no ESP announcement enqueue; late confirmation cannot be used for a later owner |
+| Prior volume setting, PLUM calibration, LED option | No changes made by voice-stop code; existing recovery policies handle playback end |
+
+See [voice-stop.md](voice-stop.md) for the coordinator contract. Without physical tests and a tested HA coordinator, this feature should remain a candidate.
