@@ -22,35 +22,36 @@ An independent ESPHome extension for the Seeed Studio reSpeaker XVF3800 USB 4-Mi
 
 </div>
 
-> [!IMPORTANT]
-> **v1.0.0 — stable audio milestone.** The extracted audio configuration passed [ESPHome validation and compilation on main](https://github.com/pwirkus/ReSpeaker-XVF3800-Plus/actions/runs/52942745841), and the project author confirms the speaker works. See [Releases](https://github.com/pwirkus/ReSpeaker-XVF3800-Plus/releases) for published tags and [testing status](docs/testing.md) for the scope of verification. The optional LD2450 radar and the example Home Assistant notification manager are not certified by these audio tests. LD2450 is never included by the standard audio package.
+> **v1.0.0 — first stable audio release.** I use this configuration with my own XVF3800 and it's working well. The GitHub package also passed [ESPHome validation and compilation](https://github.com/pwirkus/ReSpeaker-XVF3800-Plus/actions/runs/52942745841). You can download the [v1.0.0 release](https://github.com/pwirkus/ReSpeaker-XVF3800-Plus/releases/tag/v1.0.0) or install it directly through ESPHome. The LD2450 radar is still experimental and is not included in the audio firmware. See my [test notes](docs/testing.md) for what has and hasn't been tested yet.
 
 ## About
 
-ReSpeaker XVF3800 Plus adds a configurable audio policy to formatBCE's voice satellite firmware, using AnotherMike-exe's PLUM Dynamic Volume package as its ambient-noise engine. The goal is to keep normal announcements, Assist conversations and priority audio from competing for the same volume setting.
+I started this project because I wanted my ReSpeaker to do three things without constantly changing the volume myself: adjust everyday announcements to the noise in the room, speak at a separate fixed volume for Assist, and let important notifications take priority.
 
-The project is intended for the **original circular XVF3800 four-microphone board with the XIAO ESP32-S3**, not the reSpeaker Lite, Flex, 44 mm variant or Satellite1.
+It builds on [formatBCE's voice satellite firmware](https://github.com/formatBCE/Respeaker-ESPHome-integration) and [PLUM Dynamic Volume](https://github.com/AnotherMike-exe/Plum-Satellite-Configs). I've added separate day/night Assist settings, priority handling, LED control and diagnostics.
+
+This is for the **original circular XVF3800 four-microphone board with XIAO ESP32-S3**, not the reSpeaker Lite, Flex, 44 mm variant or Satellite1.
 
 ## Features
 
 | Feature | Description |
 | --- | --- |
 | Ambient noise monitoring | PLUM measures the existing microphone audio stream and exposes relative sound level and RMS. |
-| Adaptive volume | Adjusts idle media-player volume according to ambient measurement, calibration, anchor and strength. Protected audio and unknown priority state block changes. |
+| Adaptive volume | Adjusts idle media-player volume according to ambient measurement, calibration, anchor and strength. Pauses during protected audio or when HA priority state is unknown. |
 | Quiet and loud calibration | PLUM's calibration controls establish the reference range for the room. |
 | Independent Assist volume | Configurable day and night volume sliders, initially 85% and 60%. |
 | Day/night schedule | Night begins at 22:00 and ends at 06:00 on weekdays or 07:00 on weekends, using Europe/Warsaw. |
 | Volume restoration | After Assist, restores the previous volume when the current level still matches the session target; otherwise retains detected external changes. |
-| Priority coordination | A valid Home Assistant priority record coordinates PLUM and Assist; invalid/missing data or Assist-client disconnect fail closed. |
-| Protected recovery | Disabling PLUM during protected audio does not restore Anchor. After priority release, wait for a fresh accepted RMS sample after the protective delay; calibration history is preserved. |
-| Audio diagnostics | Seven read-only entities reveal the inferred regulator, PLUM block reason, HA state, Assist period/target and revision. |
+| Priority coordination | PLUM and Assist respect the priority helper in HA. Both stop making automatic adjustments if the record is invalid, missing, or the Assist client disconnects. |
+| Protected recovery | Turning PLUM off during protected audio leaves the volume alone. After priority ends, PLUM waits briefly for a fresh accepted RMS reading and keeps its calibration. |
+| Audio diagnostics | Seven read-only entities show who's likely controlling the volume, why PLUM is paused, HA priority state and Assist settings. |
 | LED volume indication | Optional switch controlling the existing volume-change LED display. |
 | Hardware integration | Uses the upstream formatBCE wake word, audio, DSP and LED functionality. |
 | Optional LD2450 radar | Experimental, separate UART package for presence and target tracking. |
 
 PLUM uses microphone channel 1 with software gain 1×. Its measurements are relative digital audio levels, not calibrated sound-pressure-level readings (dB SPL).
 
-The project does not independently replace the XMOS firmware. The upstream formatBCE package retains its own DSP initialization and firmware handling.
+The formatBCE package still handles DSP initialization and XMOS firmware.
 
 ## Architecture
 
@@ -85,7 +86,7 @@ flowchart TD
 
 ### Recessed ceiling or wall enclosure
 
-This installation uses a circular, recessed enclosure concept suitable for a flush-mounted ceiling or wall voice satellite. Enclosure design credit: **[rudyk001](https://github.com/rudyk001)**. The following CAD views were supplied by the project author; they illustrate the enclosure assembly, not bundled printable design files.
+For my own installation I wanted a recessed speaker that could sit flush with the ceiling or wall. Thanks to **[rudyk001](https://github.com/rudyk001)** for the enclosure design. Here are a few CAD views of the assembly.
 
 | Side view | Rear perspective |
 | :---: | :---: |
@@ -96,12 +97,12 @@ This installation uses a circular, recessed enclosure concept suitable for a flu
 #### Speaker used in this build
 
 <p align="center">
-  <img src="assets/enclosure/speaker-module.webp" alt="Compact enclosed 5 W, 4 ohm speaker used in the author's build" width="340">
+  <img src="assets/enclosure/speaker-module.webp" alt="Compact enclosed 5 W, 4 ohm speaker" width="340">
 </p>
 
-The project author uses the pictured enclosed speaker module, rated at **5 W** with a nominal impedance of **4 Ω (ohms)**. Confirm the speaker's ratings, amplifier compatibility and physical clearance against the board documentation before installation.
+I use the enclosed speaker shown above: **5 W, 4 Ω**. If you choose a different speaker, check that it matches the amplifier and fits the enclosure.
 
-Allow space for the PCB, microphone openings, acoustic output, wiring, ventilation and access for servicing. Check the actual dimensions before cutting a ceiling or wall opening. The CAD illustrations are reference views only; no STL or CAD source files are distributed in this repository.
+Leave room for the PCB, microphone openings, sound output, wiring and ventilation. Make sure the assembly can be removed for servicing, and measure it before cutting the opening. The CAD views are for reference; STL/CAD files are not included.
 
 ### Important: power supply connection
 
@@ -112,22 +113,21 @@ Allow space for the PCB, microphone openings, acoustic output, wiring, ventilati
   <img src="assets/xvf3800-power-guide-v2.jpg" alt="Clean reSpeaker XVF3800 PCB photo with enlarged red XMOS expansion header warning and green 5 V and GND pads near USB-C" width="1000">
 </p>
 
-*Clean product photograph of the original circular board (shown without the XIAO module), sourced from [Botland](https://botland.com.pl/img/cms/products_28171/28171_2.jpg). Labels and detail crops were added for this project, using the [Seeed Studio hardware overview and pinout](https://wiki.seeedstudio.com/respeaker_xvf3800_xiao_getting_started/#pin-out) as a reference. See the [original troubleshooting discussion and photograph](https://github.com/formatBCE/Respeaker-ESPHome-integration/issues/153#issuecomment-8213583806). This graphic expresses a precaution, not a confirmed diagnosis or an official manufacturer power-input rating.*
+*Clean product photograph of the original circular board (shown without the XIAO module), sourced from [Botland](https://botland.com.pl/img/cms/products_28171/28171_2.jpg). Labels and detail crops were added for this project, using the [Seeed Studio hardware overview and pinout](https://wiki.seeedstudio.com/respeaker_xvf3800_xiao_getting_started/#pin-out) as a reference. See the [original troubleshooting discussion and photograph](https://github.com/formatBCE/Respeaker-ESPHome-integration/issues/153#issuecomment-8213583806). The markings show my recommended precaution, not an official power-input rating.*
 
 | Marking | Recommendation |
 | --- | --- |
 | 🔴 **Red — XMOS expansion header** | Do not connect an external 5 V supply here to power the whole board, even when using the pins labeled 5 V and GND. |
 | 🟢 **Green — power connection near USB-C** | Recommended connection for a regulated external 5 V supply: 5 V (+) and GND (−). Check the printed labels and board revision before wiring. Alternatively, use the board's USB-C power input. |
 
-#### Why avoid the expansion header as a power input?
+#### Why I don't use the expansion header for power
 
-- **Potential bypass of power-input protection.** The USB-C power-entry area has nearby components that warrant attention when evaluating the supply path. If the expansion header is connected downstream of any series protection or input filtering, injecting power there could bypass that circuitry. The exact functions and routing of those components have not been verified. In that case, supply transients or fault currents could reach the board's internal power rail more directly.
-- **Unverified current path.** A 5 V label establishes the nominal rail voltage, not that the connector and its PCB traces are rated to carry the complete board and speaker-amplifier load. Excessive current through an unsuitable connection may cause voltage drops, overheating or resets. The current rating of this header as a whole-board power input has not been established.
-- **Risk of damaging the I/O voltage domain.** VDDIO is adjacent to the 5 V area of the expansion header. It is not a 5 V power-input pin. A misplaced wire or solder bridge could expose the I/O supply or signal pins to an excessive voltage. The [XMOS XVF3800 datasheet](https://www.xmos.com/documentation/XM-014888-PC/pdf/xvf3800_datasheet_v3.2.1.pdf) specifies lower-voltage I/O supply domains (3.3 V and 1.8 V). Such a fault could damage the XMOS, XIAO or other connected circuitry.
-- **Backfeeding between supplies.** Using a separate USB power source at the same time as an external supply can create unintended current paths unless appropriate power isolation is confirmed. Use only one power source.
+- **Input protection:** Powering the board through the expansion header could bypass protection or filtering near the USB-C input if the header connects further along the power circuit. That may leave the internal supply more exposed to voltage spikes or fault currents.
+- **Current capacity:** The 5 V label tells us the rail voltage, not how much current the connector and traces can safely carry. The speaker amplifier adds to the load, so I wouldn't rely on this header to power the whole board.
+- **VDDIO:** This pin is next to the 5 V pins but is not a 5 V input. A misplaced wire or solder bridge could damage the XMOS or other circuitry. See the [XMOS datasheet](https://www.xmos.com/documentation/XM-014888-PC/pdf/xvf3800_datasheet_v3.2.1.pdf) for its 3.3 V and 1.8 V I/O supply domains.
+- **Two power sources:** External and USB supplies may feed current into each other if there is no suitable isolation. Use only one supply at a time.
 
-> [!IMPORTANT]
-> These are possible electrical risks, not confirmation that the red and green connections have different protection circuits. Seeed Studio stated that the schematic of this board was not publicly available in its [hardware discussion](https://github.com/Seeed-Studio/wiki-documents/discussions/2806). Without the schematic or measurements, the connection topology and the actual protection elements cannot be established.
+I haven't established how the two connectors are wired internally or whether they actually have different protection. Seeed said the board schematic was not publicly available in [this hardware discussion](https://github.com/Seeed-Studio/wiki-documents/discussions/2806). Until the schematic or measurements confirm otherwise, I'd stick with the green-marked connection.
 
 #### Safe installation
 
@@ -137,11 +137,11 @@ Allow space for the PCB, microphone openings, acoustic output, wiring, ventilati
 - Disconnect all power before soldering, moving wires or checking continuity. Never apply 5 V to VDDIO or signal pins.
 - Refer to the [Seeed Studio hardware guide](https://wiki.seeedstudio.com/respeaker_xvf3800_xiao_getting_started/) for board identification and pinout.
 
-#### Experience from my own installation
+#### What happened with my boards
 
-In my earlier builds, I powered the boards through the red-marked expansion header, using the correct 5 V and GND polarity. I never connected two independent power sources at the same time. Some boards subsequently experienced I²C communication failures (SCL held LOW), DSP “No response”, loss of audio and LED ring problems.
+I originally powered the boards through the red-marked header. The polarity was correct, and I never used two independent supplies at once. I later ran into I²C errors (SCL held LOW), DSP “No response”, no sound and LED ring problems.
 
-I now use the green-marked power connection, and the replacement board has operated correctly in subsequent tests. My experience suggests that the earlier power connection may have contributed to the failures, but the actual cause has not been conclusively identified. The electrical assessment shared by [formatBCE, the author of the upstream integration](https://github.com/formatBCE/Respeaker-ESPHome-integration/issues/153#issuecomment-8215111647), supports using the green-marked connection as a precaution. There is no confirmed evidence that PLUM or the expansion header itself caused permanent damage.
+I've since switched to the green-marked power connection, and the replacement board has been working correctly in my tests. I discussed these issues with [formatBCE](https://github.com/formatBCE/Respeaker-ESPHome-integration/issues/153#issuecomment-8215111647). The power connection may have contributed to the failures, but I can't say for certain what caused them. I'm sharing this so others can avoid the same potential problem.
 
 ### Compatibility target
 
@@ -152,14 +152,14 @@ I now use the green-marked power connection, and the replacement board has opera
 | PLUM Dynamic Volume | v1.1.0 |
 | XMOS operating mode | I²S Master 48 kHz |
 | XMOS firmware used in the original setup | 1.1.0 |
-| XVF3800 Plus | v1.0.0 audio milestone (internal revision `priority-hardening-20261231-r1`) |
+| XVF3800 Plus | v1.0.0 (internal revision `priority-hardening-20261231-r1`) |
 
 ## Installation
 
 1. Back up your complete working device YAML and firmware before changing anything.
 2. Keep the existing device name, Wi-Fi credentials and encryption key.
-3. Retain your existing priority manager and helper. For a new installation, configure the [Home Assistant priority contract](docs/home-assistant.md) before testing.
-4. Use the audio-only example in ESPHome Device Builder. The `v1.0.0` ref is available once the corresponding release tag is published; until then, use the verified commit listed below.
+3. Keep your existing priority manager and helper, if you have one. For a new setup, follow the [Home Assistant guide](docs/home-assistant.md).
+4. Paste this audio-only example into ESPHome Device Builder and adjust the device name and secret names to match your setup.
 
 ```yaml
 substitutions:
@@ -196,21 +196,25 @@ Set `respeaker_api_key` to your device's existing encryption key in the local ES
 6. Only install after reviewing the dependency versions, the merged configuration, and the test results.
 7. Test DSP status, wake word, TTS, normal media, alarms, mute and LED behavior.
 
-Use the published `v1.0.0` tag rather than `main` to avoid unexpected changes. Before the tag is available, the exact [CI-verified audio commit](https://github.com/pwirkus/ReSpeaker-XVF3800-Plus/commit/30232f0147200aa4e76f20275e748ced36daa46e) can be used instead by replacing `@v1.0.0` with `@30232f0147200aa4e76f20275e748ced36daa46e`. The audio package does not include LD2450; ESPHome may cache the repository files, but no radar component or UART is compiled from the optional file unless you explicitly add its package. The [build-only example](examples/respeaker.yaml) instead includes the local checkout. **Plus already includes PLUM v1.1.0; do not include PLUM separately or retain the same local extensions alongside Plus.** Keep BCE as a separate base package. Updating the Git repository alone does not flash your device. Updating with a stock prebuilt firmware image can remove the custom features.
+I recommend using the published `v1.0.0` tag instead of `main` so updates won't unexpectedly change your build. The [build-only example](examples/respeaker.yaml) uses the local checkout for CI.
+
+**Plus already includes PLUM v1.1.0.** Keep formatBCE as the separate base package, but remove any duplicate PLUM package and local copies of the Plus extensions. The LD2450 radar is not compiled unless you add its separate package.
+
+Changes on GitHub are picked up when you rebuild the ESPHome configuration; they don't automatically flash the speaker. If you use an upstream prebuilt firmware update instead, you may lose the Plus features.
 
 ## Configuration
 
 ### Home Assistant priority helper
 
-The package reads `input_text.audio_plum_priorytet` using version 1 of the JSON contract. A valid inactive record is:
+Plus reads the current priority state from `input_text.audio_plum_priorytet`. When nothing is holding the volume, the version 1 helper should contain:
 
 ```json
 {"v":1,"h":false}
 ```
 
-Priority holds use a boolean `h: true`. Missing or invalid data, or loss of the Assist client connection, blocks automatic PLUM volume changes and Assist volume acquisition/restoration. Timers, playback and Assist also protect the audio setting. On hold release, a protective delay and fresh accepted RMS are required before PLUM updates. No automatic expiry clears priority memory.
+Set the boolean `h` to `true` while priority audio owns the volume. If the helper is missing or invalid, or the Assist client disconnects, Plus leaves the automatic PLUM and fixed Assist adjustments paused. Timers, playback and Assist also protect the volume. When priority is released, PLUM waits for a short recovery period and a new accepted RMS reading. The helper is never cleared automatically.
 
-Read the detailed [Home Assistant contract, queued example and recovery limitations](docs/home-assistant.md). An existing manager must remain the only writer to its helper. The optional [queued notification example](examples/homeassistant/plum-notifications.yaml) is for separate test installations, not a preemptive alarm manager. Do not initialize/reset a working installation's helper or use this example as a safety-alarm gate.
+See the [Home Assistant setup guide](docs/home-assistant.md) for details. Keep just one manager writing to the helper. The [queued notification example](examples/homeassistant/plum-notifications.yaml) is for testing ordinary notifications in a separate setup, not an alarm manager. Don't use it to gate safety alarms or reset a working priority helper.
 
 ### Audio controls
 
@@ -238,18 +242,18 @@ Day/night sliders use `restore_value: true`; initial defaults do not replace val
 | Audio - cel bieżącej sesji Assist | Acquired session target (%); unknown when no fixed-volume session is held |
 | Audio - rewizja sterowania | `priority-hardening-20261231-r1` |
 
-These diagnostics publish when values change and never change audio themselves. The inferred regulator/owner is based on available states, not full tracking of every external volume command. The target is not a copy of the day/night sliders.
+These are read-only diagnostics. They update when their values change. The regulator is an estimate based on available states, not a record of every external volume change. The session target reports the active Assist target, not simply the slider value.
 
-Entity names in the current package retain the original Polish labels. Calibration should be performed with the speaker idle, using representative quiet and noisy conditions. Choose appropriate safe playback levels for your room and speaker.
+I've kept the original Polish entity names. Calibrate PLUM while the speaker is idle, first in a quiet room and then with typical background noise. Adjust the volume to suit your speaker and room.
 
 ## Optional LD2450 presence radar
 
 > [!WARNING]
-> Experimental and **not included or compiled by default**. This separate add-on must be explicitly included. The proposed UART pins have not yet been verified against the complete formatBCE configuration or tested on this hardware. Do not connect or flash the radar add-on until GPIO and power checks pass.
+> **Experimental — not included in the normal audio firmware.** I haven't yet verified the proposed UART pins against the full formatBCE configuration or tested the radar on this hardware. Check GPIO availability and power before connecting or flashing it.
 
 The LD2450 is a 24 GHz radar which can report the position and movement of up to three detected targets. The add-on exposes presence, moving/still target detection, target counts, coordinates, distance, angle, speed and radar link status. Detailed coordinate entities are disabled by default to limit event traffic. Motionless-person detection is not guaranteed.
 
-Possible Home Assistant uses include room lighting, occupancy-aware routine announcements and zone-based automations. These automations are not bundled, and the radar must not be used as the sole trigger for security or emergency functions.
+I'd like to use it for room lighting, announcements when someone is present and zone-based automations. These automations aren't included yet. Don't rely on the radar alone for security or emergency functions.
 
 ### Proposed wiring (requires verification)
 
@@ -274,7 +278,7 @@ Only after GPIO, power and configuration checks, add the following alongside the
   ld2450_presence: "github://pwirkus/ReSpeaker-XVF3800-Plus/packages/ld2450.yaml@v1.0.0"
 ```
 
-The tag pins the separate experimental file, not a claim that the radar passed hardware testing. If the tag has not yet been published, use the full verified repository commit described in the audio installation section instead. The proposed baud rate is 256000, 8N1. Certain radar firmware (including 2.14.25112412) instead starts at 9600 baud; match the radar's actual setting. The optional package exposes substitutions `xvf_ld2450_tx_pin`, `xvf_ld2450_rx_pin`, and `xvf_ld2450_baud_rate` for local overrides.
+The radar package is still experimental, even when using the v1.0.0 tag. The default baud rate is 256000, 8N1. Certain radar firmware (including 2.14.25112412) instead starts at 9600 baud; match the radar's actual setting. The optional package exposes substitutions `xvf_ld2450_tx_pin`, `xvf_ld2450_rx_pin`, and `xvf_ld2450_baud_rate` for local overrides.
 
 See [ESPHome LD2450 documentation](https://esphome.io/components/sensor/ld2450/) for the full radar controls. Adding this package does not modify the XMOS firmware or DSP configuration itself. The base firmware may still perform its normal DSP operations on boot.
 
@@ -290,23 +294,23 @@ See [ESPHome LD2450 documentation](https://esphome.io/components/sensor/ld2450/)
 | Radar reports unavailable | Check actual UART baud rate, crossed TX/RX, common ground and 5 V supply. |
 | Radar affects audio | Disconnect the optional module and revert to the last known working configuration. |
 
-## Development roadmap
+## What's next
 
-- Continue CI validation and compilation for each revision using the [CI workflow](.github/workflows/validate.yml).
-- Extend the [device and HA test matrix](docs/testing.md), including controlled interruption and malformed-memory tests.
-- Verify LD2450 GPIO assignments, UART resource availability and power budget on actual hardware.
-- Test radar/audio coexistence and optional room automations.
-- Add dimensional drawings and real installation photos when available.
+- Keep checking builds with [GitHub Actions](.github/workflows/validate.yml).
+- Finish the remaining [audio and HA tests](docs/testing.md), including interruptions and invalid helper data.
+- Check the LD2450 wiring, free UART and power on the actual board, then test it together with audio.
+- Add room automations and more photos and measurements from the installation.
 
 ## Credits and licensing
 
-Independent community project maintained by **[pwirkus](https://github.com/pwirkus)**.
+Made and maintained by **[pwirkus](https://github.com/pwirkus)**. Thanks to everyone whose work made this project possible!
 
 - [formatBCE — Respeaker-ESPHome-integration](https://github.com/formatBCE/Respeaker-ESPHome-integration): original voice satellite firmware, hardware integration and DSP support.
 - [AnotherMike-exe / Plum Solutions — Plum-Satellite-Configs](https://github.com/AnotherMike-exe/Plum-Satellite-Configs): ambient-noise adaptive volume and calibration. The PLUM-derived fragment retains its [MIT notice](licenses/PLUM-MIT.txt).
 - [ESPHome](https://esphome.io/) and [Home Assistant](https://www.home-assistant.io/): the platform and device components.
 - [Seeed Studio](https://wiki.seeedstudio.com/respeaker_xvf3800_xiao_getting_started/): hardware documentation and images. Images remain subject to [Seeed's image license](https://wiki.seeedstudio.com/License/).
+- [rudyk001](https://github.com/rudyk001): recessed enclosure design.
 - Hi-Link: HLK-LD2450 radar hardware.
 
-The upstream components retain their own licenses. This repository is not an official product from, nor endorsed by, the upstream authors or hardware manufacturers. No guarantee of hardware compatibility or damage-free installation is made.
+This is a personal community project, not an official Seeed, formatBCE or PLUM product. The upstream components keep their own licenses. Check hardware compatibility before making changes to your device.
 
