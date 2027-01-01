@@ -18,6 +18,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Test routine Stop timing
+        run: python3 tests/test_voice_stop_timing.py
       - name: Prepare fictitious secrets
         run: |
           cat > examples/secrets.yaml <<'SECRETS'

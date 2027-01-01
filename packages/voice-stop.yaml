@@ -65,6 +65,7 @@ api:
   actions:
     # The HA coordinator grants a single routine announcement BEFORE playing it.
     # This never grants permission to an already playing or priority announcement.
+    # Allow up to 30 s for playback to start; the live window has its own limit.
     - action: voice_stop_arm
       variables:
         token: string
@@ -114,7 +115,7 @@ api:
                     request_id == std::to_string(id(vs_request_sequence)) &&
                     id(vs_request_pending) && id(vs_external_live) &&
                     static_cast<uint32_t>(now - id(vs_requested_at)) <= 5000U &&
-                    static_cast<uint32_t>(now - id(vs_armed_at)) < 120000U &&
+                    static_cast<uint32_t>(now - id(vs_external_since)) < 120000U &&
                     id(voice_stop_announcements_enabled).state &&
                     id(assist_ha_connected) && id(assist_priority_valid) &&
                     !id(assist_priority_held) && !id(mic_mute_switch).state &&
@@ -210,9 +211,12 @@ script:
                 id(assist_ha_connected) && id(assist_priority_valid) &&
                 !id(assist_priority_held) && !muted && !ring && !assist &&
                 !id(vs_assist_pending) && !id(vs_assist_live);
-            const uint32_t age = now - id(vs_armed_at);
-            if (!valid || age >= 120000U ||
-                (!id(vs_external_live) && age > 10000U) ||
+            // TTS preparation and playback have separate, bounded windows.
+            // Expire before accepting a new playback transition at the deadline.
+            const bool expired = id(vs_external_live)
+                ? static_cast<uint32_t>(now - id(vs_external_since)) >= 120000U
+                : static_cast<uint32_t>(now - id(vs_armed_at)) >= 30000U;
+            if (!valid || expired ||
                 (id(vs_external_live) && !announcing)) {
               id(vs_token).clear();
               id(vs_external_live) = false;
@@ -250,7 +254,8 @@ script:
                         id(voice_stop_announcements_enabled).state &&
                         id(assist_ha_connected) && id(assist_priority_valid) &&
                         !id(assist_priority_held) && !id(va).is_running() &&
-                        static_cast<uint32_t>(now - id(vs_external_since)) >= 1000U;
+                        static_cast<uint32_t>(now - id(vs_external_since)) >= 1000U &&
+                        static_cast<uint32_t>(now - id(vs_external_since)) < 120000U;
                 then:
                   - if:
                       condition:
@@ -298,7 +303,7 @@ micro_wake_word:
                         id(external_media_player).state ==
                             media_player::MEDIA_PLAYER_STATE_ANNOUNCING &&
                         static_cast<uint32_t>(now - id(vs_external_since)) >= 1000U &&
-                        static_cast<uint32_t>(now - id(vs_armed_at)) < 120000U;
+                        static_cast<uint32_t>(now - id(vs_external_since)) < 120000U;
                 then:
                   - lambda: |
                       id(vs_request_pending) = true;

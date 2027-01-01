@@ -20,7 +20,9 @@ Replace `respeaker_example` with the actual node prefix shown in HA > Developer 
 | `voice_stop_disarm` | `token` | Revoke only the matching grant, before priority takeover or at completion |
 | `voice_stop_confirm` | `token`, `request_id` (strings) | Confirm an outstanding matching request; rechecks device state and priority immediately before issuing announcement STOP |
 
-A grant expires if playback doesn't start within 10 seconds, or 120 seconds after arming. It is revoked when playback ends, the microphone is muted, HA connection/priority becomes invalid, priority becomes active, Assist or a timer takes over, or the switch is turned off. Once playback has been announcing for about one second, Stop can be detected. Requests expire after five seconds. A refused or expired request does not stop audio. Tokens are correlation identifiers, not credentials or authorization for untrusted clients.
+In the v1.1.1 candidate, a grant expires if ANNOUNCING is not observed within 30 seconds of arming, or 120 seconds after ANNOUNCING is first observed. These are separate windows: slow TTS generation or buffering no longer consumes the live Stop window. The released v1.1.0 uses the earlier limits (10 seconds to start, 120 seconds from arming). It is revoked when playback ends, the microphone is muted, HA connection/priority becomes invalid, priority becomes active, Assist or a timer takes over, or the switch is turned off. Once playback has been announcing for about one second, Stop can be detected. Requests expire after five seconds. A refused or expired request does not stop audio. Tokens are correlation identifiers, not credentials or authorization for untrusted clients.
+
+The coordinator must still revoke the grant on a start timeout or error, and must never reuse it for another message. Its own playback-start timeout may be shorter than the firmware window: increasing the firmware limit does not extend the HA timeout. Do not retry arming an already playing message, run a second writer or renew an expired token. All ownership, priority and preemption rules below still apply.
 
 The action calls are not acknowledgments of success. In particular, an ignored arm or confirm call might still return normally to HA.
 
@@ -116,13 +118,13 @@ This describes how my own manager works, rather than a complete drop-in HA packa
 
 ## Installation and rollback
 
-Use the build-checked Plus revision below for the voice-stop feature and icon. Keep the existing BCE 2026.12.6 base, secrets and OTA configuration.
+Use the published v1.1.0 release below for the voice-stop feature and icon. The delayed-start fix is a candidate until it has been built and tested separately. Keep the existing BCE 2026.12.6 base, secrets and OTA configuration.
 
 ```yaml
-  xvf3800_plus: "github://pwirkus/ReSpeaker-XVF3800-Plus/packages/xvf3800-plus.yaml@6e4995412a33672b3e0cd5c196526a91734ed11e"
+  xvf3800_plus: "github://pwirkus/ReSpeaker-XVF3800-Plus/packages/xvf3800-plus.yaml@v1.1.0"
 ```
 
-Validate and compile before uploading. Once the corresponding release tag is published, use that tag instead of the commit. The v1.0.0 release remains unchanged. Plus includes PLUM and voice-stop internally; do not include either separately. LD2450 remains opt-in.
+Validate and compile before uploading. Keep using the release tag until a newer version is tested and published. The v1.0.0 release remains unchanged. Plus includes PLUM and voice-stop internally; do not include either separately. LD2450 remains opt-in.
 
 After installation, first test the base Assist and timer behavior with the switch off, then test one non-critical TTS on a separate test setup with the coordinator. See [testing.md](testing.md). No live HA changes are installed by fetching the ESPHome package.
 

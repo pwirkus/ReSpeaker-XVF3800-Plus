@@ -92,3 +92,26 @@ The following table is a checklist, not a list of completed hardware tests. I ha
 | Prior volume setting, PLUM calibration, LED option | No changes made by voice-stop code; existing recovery policies handle playback end |
 
 See [voice-stop.md](voice-stop.md) for the coordinator contract. The ordinary two-message queue test is complete in my installation; the remaining rows are not covered by that result. The public HA example and experimental radar still need their own tests.
+
+## Voice stop — delayed-start candidate (v1.1.1)
+
+The routine grant now waits up to 30 seconds for an observed ANNOUNCING state. The 120-second live window starts at that transition, not when HA arms the grant. Request confirmation is still limited to five seconds. The HA coordinator's own timeout, single-owner contract and revocation rules still apply. The model timing tests exercise the firmware lambdas with a simulated clock and player state, not an actual speaker.
+
+Run locally with Python 3 and a C++ compiler (g++):
+
+```sh
+python3 tests/test_voice_stop_timing.py
+```
+
+Additional hardware tests to complete before publishing the patch:
+
+| Scenario | Expected result |
+| --- | --- |
+| Routine TTS starts after 15–25 s, then voice Stop after 1 s | Current routine item can request Stop and await HA confirmation; FIFO continues |
+| No playback starts before 30 s; a late announcement appears | Expired grant cannot enable Stop or be reused |
+| Slow start followed by a long announcement | Stop remains eligible until 120 s after observed playback start, not arming |
+| HA revokes on timeout, priority takeover or a disconnect during preparation | No routine Stop request or confirmation using the old grant |
+| Matching confirmation arrives after 5 s or after the live window expires | No stop command |
+| Normal Assist, timer, ordinary TTS and music | Existing behavior and settings remain unchanged |
+
+Do these checks in a non-critical test setup. No new hardware results are claimed for this candidate.

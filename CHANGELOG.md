@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased — v1.1.0
+## Unreleased — v1.1.1
+
+- Allow routine TTS up to 30 seconds to enter ANNOUNCING before the grant expires.
+- Start the bounded 120-second live Stop window at playback detection rather than at arming; keep the five-second confirmation limit.
+- Keep existing token, priority, Assist, timer, mute and disconnect checks. No change to the HA action/event interface or the queue contract.
+- Add simulated-clock regression tests and delayed-start hardware test cases. Hardware verification is pending.
+
+## v1.1.0 — voice Stop and TTS queue
 
 - Optional spoken Stop for ordinary HA announcements, using BCE's existing wake-word model. Off by default.
 - Per-message HA grants, matching request/confirmation events and a dedicated configuration switch with `mdi:stop-circle-outline`.
