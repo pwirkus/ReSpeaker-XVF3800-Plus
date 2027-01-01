@@ -153,7 +153,7 @@ I've since switched to the green-marked power connection, and the replacement bo
 | PLUM Dynamic Volume | v1.1.0 |
 | XMOS operating mode | I²S Master 48 kHz |
 | XMOS firmware used in the original setup | 1.1.0 |
-| XVF3800 Plus | v1.0.0 (stable audio); v1.1 voice-stop update (build-checked commit `6e49954`) |
+| XVF3800 Plus | v1.0.0 (stable audio); v1.1.0 (voice Stop); v1.1.1 (grant acknowledgment) |
 
 ## Installation
 
@@ -171,7 +171,7 @@ substitutions:
 packages:
   bce: "github://formatBCE/Respeaker-ESPHome-integration/config/common/respeaker-xvf-satellite-base.yaml@2026.12.6"
 
-  xvf3800_plus: "github://pwirkus/ReSpeaker-XVF3800-Plus/packages/xvf3800-plus.yaml@6e4995412a33672b3e0cd5c196526a91734ed11e"
+  xvf3800_plus: "github://pwirkus/ReSpeaker-XVF3800-Plus/packages/xvf3800-plus.yaml@v1.1.1"
 
 esphome:
   name: ${name}
@@ -197,7 +197,7 @@ Set `respeaker_api_key` to your device's existing encryption key in the local ES
 6. Only install after reviewing the dependency versions, the merged configuration, and the test results.
 7. Check DSP status, wake word, routine TTS, normal media, mute and LEDs on a non-critical test setup. Follow the [test notes](docs/testing.md) for timer and priority scenarios.
 
-The example pins the [voice-stop build `6e49954`](https://github.com/pwirkus/ReSpeaker-XVF3800-Plus/commit/6e4995412a33672b3e0cd5c196526a91734ed11e) including the new switch icon. Use a published release tag once available rather than following `main`. To keep the previous audio-only release, change the Plus ref to `@v1.0.0`. The [build-only example](examples/respeaker.yaml) uses the local checkout for CI.
+The example uses the v1.1.1 tag once published. Until then, use the [v1.1.0 voice-stop release](https://github.com/pwirkus/ReSpeaker-XVF3800-Plus/releases/tag/v1.1.0). Pin a published release tag rather than following `main`. To keep the previous audio-only release, change the Plus ref to `@v1.0.0`. The [build-only example](examples/respeaker.yaml) uses the local checkout for CI.
 
 **Plus already includes PLUM v1.1.0.** Keep formatBCE as the separate base package, but remove any duplicate PLUM package and local copies of the Plus extensions. The LD2450 radar is not compiled unless you add its separate package.
 
@@ -256,7 +256,7 @@ In my setup the queue stays in Home Assistant. I tested two messages: the first 
 
 The new **Stop głosowy komunikatów** switch (`mdi:stop-circle-outline`) is off by default. Only a routine message explicitly armed by the HA coordinator is eligible. Each message gets its own token, and HA must confirm the matching request. Music is not targeted. Priority audio, invalid/disconnected HA state, microphone mute and ringing timers block the added routine path.
 
-Keep your existing queue and priority manager; do not install a second one. The firmware does not configure HA automatically. See [Voice stop setup](docs/voice-stop.md) for the action names, events, integration details and rollback. My queue test passed; recovery and protected takeover scenarios still need separate testing. The original wake-word behavior is not a general safety-alarm lockout.
+Keep your existing queue and priority manager; do not install a second one. The firmware does not configure HA automatically. See [Voice stop setup](docs/voice-stop.md) for the action names, events, integration details and rollback. My original v1.1 queue test passed; the v1.1.1 acknowledgment flow, recovery and protected takeover scenarios still need live testing. The original wake-word behavior is not a general safety-alarm lockout.
 
 ## Optional LD2450 presence radar
 

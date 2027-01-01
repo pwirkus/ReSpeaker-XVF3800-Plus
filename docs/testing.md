@@ -60,7 +60,7 @@ Separately validate and test the HA sample (configuration check and script trace
 
 ## Home Assistant example CI
 
-The independent HA job checks the package configuration and runs the example script with simulated state and actions in Home Assistant Core. It checks a successful restore, a missing priority acknowledgment, and the player disconnecting after playback starts; the latter two cases must retain the priority record without claiming completion. This does not exercise hardware, external TTS, the private HA coordinator, or a full HA restart.
+The independent HA job added for v1.1.1 checks the package configuration and runs the example script with simulated state and actions in Home Assistant Core. It checks a successful restore, a missing priority acknowledgment, and the player disconnecting after playback starts; the latter two cases must retain the priority record without claiming completion. This does not exercise hardware, external TTS, the private HA coordinator, or a full HA restart.
 
 ## Voice stop — v1.1
 
@@ -86,8 +86,8 @@ The following table is a checklist, not a list of completed hardware tests. I ha
 | Switch off, Assist reply >1 s, short reply, cancel/follow-up | Existing Assist Stop path; no routine grant needed; no stale model after reply |
 | Timer and Snooze, with switch off/on | Original timer handling, no external stop request |
 | Switch on, no HA grant or invalid/held priority | No added Stop listener; no external stop action |
-| Candidate accepted/rejected grant | The matching `armed` event is sent only after acceptance; a rejected or missing acknowledgment cannot authorize a Stop |
-| Candidate delayed TTS start | Playback beginning after 10 but before 15 seconds is eligible; missing the deadline revokes the grant without replaying the item |
+| v1.1.1 accepted/rejected grant | The matching `armed` event is sent only after acceptance; a rejected or missing acknowledgment cannot authorize a Stop |
+| v1.1.1 delayed TTS start | Playback beginning after 10 but before 15 seconds is eligible; missing the deadline revokes the grant without replaying the item |
 | Valid grant, routine announcement >1 s | Local Stop sends one request with matching token and request ID; no playback stop until HA confirms |
 | Valid matching confirmation within 5 s | Stop command issued for announcement pipeline only; request is consumed; HA verifies actual playback outcome |
 | Wrong/stale token, wrong request ID, expired request or denied event | No stop command; a later eligible detection may request again after timeout |

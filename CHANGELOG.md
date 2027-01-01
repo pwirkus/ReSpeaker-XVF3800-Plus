@@ -1,6 +1,15 @@
 # Changelog
 
-## Unreleased — v1.1.0
+## v1.1.1 — Voice Stop grant acknowledgment
+
+- Emit `esphome.xvf3800_voice_stop_armed` only when the device accepts a routine grant.
+- Allow up to 15 seconds for playback to start; the existing 120-second limit from arming and five-second request window remain unchanged.
+- Document the optional HA acknowledgment flow and quiet-hours behavior. Existing v1.1.0 coordinators can continue without acknowledgment.
+- Validate the public HA example and test restoration, missing priority acknowledgment and disconnect behavior using simulated entities in HA Core.
+- Keep the example's priority owner and JSON memory as strings when passing data through HA templates.
+- No changes to PLUM, Assist, timer, LED, pin assignments or the optional radar. Live verification of the new acknowledgment flow remains pending.
+
+## v1.1.0 — voice Stop and TTS queue
 
 - Optional spoken Stop for ordinary HA announcements, using BCE's existing wake-word model. Off by default.
 - Per-message HA grants, matching request/confirmation events and a dedicated configuration switch with `mdi:stop-circle-outline`.

@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from homeassistant.core import HomeAssistant
+from homeassistant.core import Context, HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.script import Script
 from homeassistant.util.yaml import load_yaml
@@ -30,8 +30,12 @@ async def run_case(case):
         playback_calls = []
 
         async def set_memory(call):
-            value = str(call.data["value"])
-            held = json.loads(value)["h"]
+            value = call.data["value"]
+            assert isinstance(value, str), "priority memory must be a JSON string"
+            record = json.loads(value)
+            held = record["h"]
+            if held:
+                assert isinstance(record["o"], str), "owner must be a string"
             hass.states.async_set(MEMORY, value)
             if case != "no_acknowledgment":
                 hass.states.async_set(FEEDBACK, "Aktywny" if held else "Nieaktywny")
@@ -73,7 +77,7 @@ async def run_case(case):
             if "delay" in action:
                 action["delay"] = {"milliseconds": 1}
         script = Script(hass, cv.SCRIPT_SCHEMA(sequence), "Priority example", "script")
-        await asyncio.wait_for(script.async_run({"message": "Fixture TTS"}), timeout=5)
+        await asyncio.wait_for(script.async_run({"message": "Fixture TTS"}, context=Context()), timeout=5)
 
         record = json.loads(hass.states.get(MEMORY).state)
         if case == "no_acknowledgment":

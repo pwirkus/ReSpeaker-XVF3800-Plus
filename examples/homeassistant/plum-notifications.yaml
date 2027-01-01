@@ -44,7 +44,8 @@ script:
           memory: input_text.audio_plum_priorytet
           tts_engine: tts.example_engine
 
-          token: "{{ now().strftime('%Y%m%d%H%M%S%f') }}"
+          # Prefix keeps the owner a string even after HA native template rendering.
+          token: "priority-{{ now().strftime('%Y%m%d%H%M%S%f') }}"
           level: >-
             {{ (volume_percent | default(50)) | float(-1) / 100 }}
           m: >-
@@ -86,16 +87,17 @@ script:
               d=previous_dynamic,
               b=previous_muted,
               l=level
-            ) | to_json }}
+            ) }}
 
       - condition: template
-        value_template: "{{ record | length <= 255 }}"
+        value_template: "{{ record | to_json | length <= 255 }}"
 
       - action: input_text.set_value
         target:
           entity_id: "{{ memory }}"
-        data:
-          value: "{{ record }}"
+        # Render the whole service data map to keep its JSON value a string.
+        data: >-
+          {{ dict(value=record | to_json) }}
 
       # Confirm that the ESP has received the priority hold.
       # This state label matches the current Polish diagnostic package.
@@ -217,5 +219,5 @@ script:
       - action: input_text.set_value
         target:
           entity_id: "{{ memory }}"
-        data:
-          value: "{{ dict(v=1, h=false) | to_json }}"
+        data: >-
+          {{ dict(value=dict(v=1, h=false) | to_json) }}
