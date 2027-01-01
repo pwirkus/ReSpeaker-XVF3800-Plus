@@ -29,3 +29,27 @@ jobs:
         run: docker run --rm -v "$PWD:/config" "$ESPHOME_IMAGE" config /config/examples/respeaker.yaml
       - name: Compile without uploading
         run: docker run --rm -v "$PWD:/config" "$ESPHOME_IMAGE" compile /config/examples/respeaker.yaml
+
+  home-assistant-example:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      HA_IMAGE: ghcr.io/home-assistant/home-assistant:2026.12.4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate the Home Assistant example package
+        run: |
+          config_dir=$(mktemp -d)
+          trap 'rm -rf -- "$config_dir"' EXIT
+          cp examples/homeassistant/plum-notifications.yaml "$config_dir/"
+          cat > "$config_dir/configuration.yaml" <<'YAML'
+          homeassistant:
+            packages:
+              respeaker_plus: !include plum-notifications.yaml
+          YAML
+          docker run --rm --entrypoint python -v "$config_dir:/config" "$HA_IMAGE"             -m homeassistant --script check_config --config /config
+      - name: Check priority restoration and failure handling
+        run: |
+          docker run --rm --entrypoint python -v "$PWD:/repo:ro" "$HA_IMAGE"             /repo/tests/test_plum_notifications.py

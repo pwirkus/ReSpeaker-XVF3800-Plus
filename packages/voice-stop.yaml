@@ -69,24 +69,35 @@ api:
       variables:
         token: string
       then:
-        - lambda: |
-            if (token.empty() || token.size() > 64 ||
-                !id(vs_token).empty() ||
-                !id(voice_stop_announcements_enabled).state ||
-                !id(assist_ha_connected) || !id(assist_priority_valid) ||
-                id(assist_priority_held) || id(mic_mute_switch).state ||
-                id(timer_ringing).state || id(va).is_running() ||
-                id(vs_assist_pending) || id(vs_assist_live) ||
-                id(external_media_player).state ==
-                    media_player::MEDIA_PLAYER_STATE_ANNOUNCING) {
-              ESP_LOGD("voice_stop", "Routine grant refused");
-              return;
-            }
-            id(vs_token) = token;
-            id(vs_armed_at) = millis();
-            id(vs_external_live) = false;
-            id(vs_request_pending) = false;
-        - script.execute: vs_refresh
+        - if:
+            condition:
+              lambda: |
+                return !token.empty() && token.size() <= 64 &&
+                    id(vs_token).empty() &&
+                    id(voice_stop_announcements_enabled).state &&
+                    id(assist_ha_connected) && id(assist_priority_valid) &&
+                    !id(assist_priority_held) && !id(mic_mute_switch).state &&
+                    !id(timer_ringing).state && !id(va).is_running() &&
+                    !id(vs_assist_pending) && !id(vs_assist_live) &&
+                    id(external_media_player).state !=
+                        media_player::MEDIA_PLAYER_STATE_ANNOUNCING;
+            then:
+              - lambda: |
+                  id(vs_token) = token;
+                  id(vs_armed_at) = millis();
+                  id(vs_external_live) = false;
+                  id(vs_request_pending) = false;
+              - homeassistant.event:
+                  event: esphome.xvf3800_voice_stop_armed
+                  data:
+                    node: "${name}"
+                    token: !lambda return id(vs_token);
+              - script.execute: vs_refresh
+            else:
+              - logger.log:
+                  level: DEBUG
+                  tag: voice_stop
+                  format: "Routine grant refused"
 
     # Release the grant before any priority/preempting playback or on completion.
     - action: voice_stop_disarm
@@ -212,7 +223,7 @@ script:
                 !id(vs_assist_pending) && !id(vs_assist_live);
             const uint32_t age = now - id(vs_armed_at);
             if (!valid || age >= 120000U ||
-                (!id(vs_external_live) && age > 10000U) ||
+                (!id(vs_external_live) && age >= 15000U) ||
                 (id(vs_external_live) && !announcing)) {
               id(vs_token).clear();
               id(vs_external_live) = false;
