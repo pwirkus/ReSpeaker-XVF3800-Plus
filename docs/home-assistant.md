@@ -35,6 +35,10 @@ data:
 
 **Skip this step if your existing priority manager is working.**
 
+## Quiet hours and Assist
+
+The firmware selects the Assist day/night level without changing the player's mute state. A Home Assistant policy that globally mutes the XVF3800 (for example 23:30–05:00) also silences its Assist replies; selecting the nighttime slider does not override mute. If quiet hours should apply only to routine announcements, implement that restriction in the HA announcement coordinator and leave mute unchanged on the player. Keep priority and manual-mute handling in the same HA manager.
+
 ## Optional voice stop
 
 I integrated Stop with my existing TTS queue and PLUM priority manager. The speaker requests permission to stop only the current routine announcement. HA checks the live owner and token before confirming; it then continues the original FIFO queue. A stopped item isn't replayed or marked as fully heard.

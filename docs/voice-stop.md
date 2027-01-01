@@ -20,32 +20,36 @@ Replace `respeaker_example` with the actual node prefix shown in HA > Developer 
 | `voice_stop_disarm` | `token` | Revoke only the matching grant, before priority takeover or at completion |
 | `voice_stop_confirm` | `token`, `request_id` (strings) | Confirm an outstanding matching request; rechecks device state and priority immediately before issuing announcement STOP |
 
-A grant expires if playback doesn't start within 10 seconds, or 120 seconds after arming. It is revoked when playback ends, the microphone is muted, HA connection/priority becomes invalid, priority becomes active, Assist or a timer takes over, or the switch is turned off. Once playback has been announcing for about one second, Stop can be detected. Requests expire after five seconds. A refused or expired request does not stop audio. Tokens are correlation identifiers, not credentials or authorization for untrusted clients.
+In v1.1.1, a grant expires if playback does not start within 15 seconds of the device accepting it, or 120 seconds after arming. The published v1.1.0 instead uses a 10-second start window. It is revoked when playback ends, the microphone is muted, HA connection/priority becomes invalid, priority becomes active, Assist or a timer takes over, or the switch is turned off. Once playback has been announcing for about one second, Stop can be detected. Requests expire after five seconds. A refused or expired request does not stop audio. Tokens are correlation identifiers, not credentials or authorization for untrusted clients.
 
-The action calls are not acknowledgments of success. In particular, an ignored arm or confirm call might still return normally to HA.
+The action calls are not acknowledgments of success. An ignored arm or confirm call might still return normally to HA. Version v1.1.1 sends an explicit `armed` event on accepting a grant; it never sends that event for a rejected grant. Published v1.1.0 does not send `armed`.
 
 ## Events
 
 In the ESPHome integration allow the device to perform Home Assistant actions so it can emit events. If this permission is disabled, no routine stop confirmation can happen.
 
+- `esphome.xvf3800_voice_stop_armed` — available from v1.1.1; the device accepted the routine grant. Contains `node` and `token` as strings. Does not mean playback started.
 - `esphome.xvf3800_voice_stop_request` — ESP detected Stop in a granted routine playback window. No stop command has been issued yet.
 - `esphome.xvf3800_voice_stop_issued` — ESP rechecked the same request and issued STOP for the announcement pipeline. This is not a playback-finished or confirmation-of-interruption event.
 
-Both events contain the configured node name (`node`), HA's routine owner `token`, a string `request_id` and `window_sequence`. Match the node, current live owner, token and request before confirming or updating the item. The sequence is local to the device and resets on reboot; never reuse an owner token across playback attempts. Keep a request outstanding briefly until it completes/expires; the device will not issue two stop commands for one confirmed token.
+The request and issued events contain the configured node name (`node`), HA's routine owner `token`, a string `request_id` and `window_sequence`. Match the node, current live owner, token and request before confirming or updating the item. The sequence is local to the device and resets on reboot; never reuse an owner token across playback attempts. Keep a request outstanding briefly until it completes/expires; the device will not issue two stop commands for one confirmed token.
 
 ## Integrating an existing coordinator
 
 These are **integration fragments**, not a standalone alarm manager. The script and entity names below are placeholders; the coordinator is the only writer to its own state and executes requests in its existing serialization/ownership logic. The public queued priority example is not modified: it deliberately holds `h: true` and is ineligible for routine Stop. Do not install a second independent coordinator.
 
 1. For a routine item, verify no active/pending priority or Assist/timer, no other announcement, and a valid `{"v":1,"h":false}` priority record.
-2. Keep the remaining queue in HA. Establish a unique routine owner token before the following actions, then call `voice_stop_arm` and play exactly one TTS message using the normal HA announcement path.
+2. Keep the remaining queue in HA and record a unique owner token before calling `voice_stop_arm`. For a build that supports `armed`, register the event handler before issuing the action. Match both `node` and token against the current owner. Wait briefly (up to 2 seconds) for the recorded acceptance, then recheck ownership and play at most one announcement. If acceptance is missing, revoke that token and play the item once without Voice Stop if it is still eligible. Observe actual playback from the arm deadline rather than starting a fresh 15-second timer after acceptance or after TTS preparation. If the deadline expires, disarm and never submit the same audio a second time just because Voice Stop could not be armed. On v1.1.0, use the existing no-acknowledgment integration and its 10-second deadline.
+
+The YAML below illustrates the calls only. With v1.1.1 your coordinator waits for the recorded acceptance and rechecks ownership between them; it does not register a new event waiter after dispatching the arm action.
 
 ```yaml
-# Inside your existing, serialized routine-playback sequence.
+# Install the armed-event handler before entering this sequence when using v1.1.1.
 # routine_token is the unique owner token already recorded by the manager.
 - action: esphome.respeaker_example_voice_stop_arm
   data: >-
     {{ dict(token=routine_token | string) }}
+# v1.1.1: wait for the coordinator to record the matching armed event here.
 - action: tts.speak
   target:
     entity_id: tts.example_engine
@@ -116,13 +120,13 @@ This describes how my own manager works, rather than a complete drop-in HA packa
 
 ## Installation and rollback
 
-Use the build-checked Plus revision below for the voice-stop feature and icon. Keep the existing BCE 2026.12.6 base, secrets and OTA configuration.
+Use the v1.1.1 release tag once published for the 15-second window and explicit acceptance described above. Until then, or to retain the previous behavior, use `@v1.1.0`. Keep the existing BCE 2026.12.6 base, secrets and OTA configuration.
 
 ```yaml
-  xvf3800_plus: "github://pwirkus/ReSpeaker-XVF3800-Plus/packages/xvf3800-plus.yaml@6e4995412a33672b3e0cd5c196526a91734ed11e"
+  xvf3800_plus: "github://pwirkus/ReSpeaker-XVF3800-Plus/packages/xvf3800-plus.yaml@v1.1.1"
 ```
 
-Validate and compile before uploading. Once the corresponding release tag is published, use that tag instead of the commit. The v1.0.0 release remains unchanged. Plus includes PLUM and voice-stop internally; do not include either separately. LD2450 remains opt-in.
+Validate and compile before uploading. Only enable the acknowledgment flow after validating and installing a revision that provides `armed`. The v1.0.0 release remains unchanged. Plus includes PLUM and voice-stop internally; do not include either separately. LD2450 remains opt-in.
 
 After installation, first test the base Assist and timer behavior with the switch off, then test one non-critical TTS on a separate test setup with the coordinator. See [testing.md](testing.md). No live HA changes are installed by fetching the ESPHome package.
 
